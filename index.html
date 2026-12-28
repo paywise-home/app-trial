@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1e2460">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Trial app">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Trial app</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header><h1>Trial app</h1><p>Phone test. Made-up data only.</p></header>
+<main>
+  <section id="install" hidden>
+    <h2>Add this to your Home Screen</h2>
+    <ol id="install-steps"></ol>
+  </section>
+  <section>
+    <h2>This phone</h2>
+    <dl id="checks"></dl>
+  </section>
+  <section>
+    <h2>Kept on this phone</h2>
+    <p class="code" id="code">....</p>
+    <dl id="kept"></dl>
+  </section>
+</main>
+<div id="loading" role="status">
+  <svg id="spinner" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+    <path d="M34.50 11.65A20.5 20.5 0 0 1 52.35 29.50" fill="none" stroke="#5B8DFF" stroke-width="10"/>
+    <path d="M52.35 34.50A20.5 20.5 0 0 1 34.50 52.35" fill="none" stroke="#C084FC" stroke-width="10"/>
+    <path d="M29.50 52.35A20.5 20.5 0 0 1 11.65 34.50" fill="none" stroke="#FACC15" stroke-width="10"/>
+    <path d="M11.65 29.50A20.5 20.5 0 0 1 29.50 11.65" fill="none" stroke="#4ADE80" stroke-width="10"/>
+    <circle cx="32" cy="32" r="7.5" fill="#FFFFFF"/>
+  </svg>
+  <div id="loading-text">Loading</div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
