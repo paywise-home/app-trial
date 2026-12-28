@@ -30,4 +30,8 @@ dd { margin: 0; text-align: right; }
   100% { transform: rotate(360deg); }
 }
 @media (prefers-reduced-motion: reduce) { #spinner { animation: none; } }
+label { display: block; margin: 10px 0 4px; color: #5a5d78; }
+input { box-sizing: border-box; width: 100%; font: inherit; padding: 10px; border: 1px solid #b9bbd0; border-radius: 8px; }
+button { font: inherit; margin-top: 12px; padding: 10px 16px; border: 0; border-radius: 8px; background: #1e2460; color: #fff; }
+button:disabled { opacity: 0.5; }
 [hidden] { display: none !important; }

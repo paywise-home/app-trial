@@ -112,6 +112,8 @@
 
   async function start() {
     showPhone();
+    // Linking belongs in the installed app: Safari keeps its own separate store.
+    if (isStandalone() || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.trialLink.start();
     await showKept();
     // Long enough to be seen, so the loading screen can be judged on the phone.
     setTimeout(function () { byId('loading').hidden = true; }, Math.max(0, 1200 - (Date.now() - started)));

@@ -2,7 +2,7 @@
 <html lang="en-AU">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -18,11 +18,23 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header><h1>Trial app</h1><p>Phone test. Made-up data only.</p></header>
+<header><h1>Trial app</h1><p>Trial only. Made-up data.</p></header>
 <main>
   <section id="install" hidden>
     <h2>Add this to your Home Screen</h2>
     <ol id="install-steps"></ol>
+  </section>
+  <section id="link" hidden>
+    <h2>Link</h2>
+    <p id="link-state"></p>
+    <form id="link-form" hidden>
+      <label for="setup">Setup line</label>
+      <input id="setup" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+      <label for="name">Name for this phone</label>
+      <input id="name" maxlength="30" autocomplete="off" required>
+      <button>Link this phone</button>
+    </form>
+    <button id="forget" type="button" hidden>Forget the link on this phone</button>
   </section>
   <section>
     <h2>This phone</h2>
@@ -44,6 +56,7 @@
   </svg>
   <div id="loading-text">Loading</div>
 </div>
+<script src="link.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
