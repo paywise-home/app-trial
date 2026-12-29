@@ -34,7 +34,7 @@
   function iosVersion(os) {
     var safari = /Version\/(\d+\.\d+)/.exec(navigator.userAgent);
     if (safari && parseInt(safari[1], 10) >= 26) return 'iOS ' + safari[1];
-    if (os[1] === '18' && Number(os[2]) >= 6) return 'iOS 18 or later (Apple hides it)';
+    if (os[1] === '18' && Number(os[2]) >= 6) return 'iOS 18 or later';
     return 'iOS ' + os[1] + '.' + os[2];
   }
 
