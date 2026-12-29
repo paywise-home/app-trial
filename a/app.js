@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   // Shown in the menu. Change it with the cache number in sw.js.
-  var VERSION = 5;
+  var VERSION = 6;
   var BASE = 'https://app.invalid/exec';
   var VIEWS = ['home', 'upcoming', 'orders', 'layby', 'bills'];
   var UBANK = {
@@ -21,6 +21,8 @@
   var me = null;
   var opened = 0;
   var hiddenAt = 0;
+  var touched = false;
+  var lastPull = '';
 
   function byId(id) { return document.getElementById(id); }
   function show(id, on) { byId(id).hidden = !on; }
@@ -120,6 +122,27 @@
     byId('loading-text').textContent = failed ? 'Could not load. Check your connection.' : 'Loading';
   }
 
+  // Temporary: the last pull a page reported, in one line for the menu. Only
+  // whole numbers and the fixed words below are ever shown.
+  var PULL_WORDS = {
+    refreshed: 'Refreshed.',
+    short: 'Not used: let go too early.',
+    sideways: 'Not used: moved sideways.',
+    scrolled: 'Not used: page was not at the top.',
+    fingers: 'Not used: more than one finger.',
+    busy: 'Not used: already refreshing.',
+    unready: 'Not used: page was not ready.',
+    inuse: 'Not used: a pop-up or field was open.',
+    taken: 'Not used: the phone took over the touch.',
+    lost: 'Not used: the touch never finished.'
+  };
+  function pullLine(view, m) {
+    var whole = function (v) { return typeof v === 'number' && isFinite(v) ? Math.max(-9999, Math.min(9999, Math.round(v))) : 0; };
+    var why = typeof m.why === 'string' && Object.prototype.hasOwnProperty.call(PULL_WORDS, m.why) ? PULL_WORDS[m.why] : 'Not used: reason unknown.';
+    return 'Pull check, ' + view + ': ' + why + ' Start ' + whole(m.starts) + ', move ' + whole(m.moves) + ', end ' + whole(m.ends) +
+      ', cancel ' + whole(m.cancels) + ', scroll ' + whole(m.scroll) + ', distance ' + whole(m.far) + ', held ' + (m.held === true ? 'yes' : 'no') + '.';
+  }
+
   // ---- Pages ---------------------------------------------------------------
 
   // ready: the page's HTML, when it came with another reply.
@@ -130,6 +153,10 @@
     // Scripts, but no origin of its own: no storage, and no reach into this page.
     frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals');
     frame.title = view;
+    // With the window listener below: iPhones may send a frame no touches unless
+    // the page around it listens too (WebKit bug 128924).
+    frame.addEventListener('touchstart', function () {}, { passive: false });
+    frame.addEventListener('touchmove', function () {}, { passive: false });
     var got = ready ? Promise.resolve({ ok: true, result: ready }) : ask({ action: 'call', name: 'getSitePage', args: [view] });
     page.html = got.then(function (reply) {
       if (!reply.ok || typeof reply.result !== 'string') throw new Error('refused');
@@ -225,9 +252,13 @@
       loadRest();
     } else if (m.type === 'call' && typeof m.name === 'string') {
       call(page, m);
+    } else if (m.type === 'touch') {
+      touched = true;
+      if (m.pull === true) lastPull = pullLine(view, m);
     } else if (m.type === 'menu' && view === 'home') {
       byId('whose').textContent = me.person + ', ' + me.phone + '. Linked ' + new Date(me.linked).toLocaleDateString('en-AU') + '.';
       byId('speed').textContent = (opened ? 'Opened in ' + opened.toFixed(1) + ' seconds. ' : '') + 'Version ' + VERSION + '.';
+      byId('pull').textContent = lastPull || (touched ? 'Pull check: taps reach the pages, but no pull was seen.' : 'Pull check: no touches reached the pages.');
       show('menu', true);
     } else if (m.type === 'ubank') {
       openUbank();
@@ -242,6 +273,8 @@
       go(to, String(params.get('owner') || '').slice(0, 40), true);
     }
   });
+
+  addEventListener('touchstart', function () {}, { passive: true });
 
   addEventListener('popstate', function (event) {
     if (!me || !event.state || VIEWS.indexOf(event.state.view) < 0) return;
