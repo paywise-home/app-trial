@@ -1,6 +1,6 @@
 'use strict';
 // Change the number whenever a file below changes.
-var CACHE = 'trial-app-2';
+var CACHE = 'trial-app-3';
 var FILES = ['./', 'index.html', 'app.css', 'app.js', 'link.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', function (event) {

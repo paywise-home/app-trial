@@ -29,6 +29,15 @@
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   }
 
+  // From iOS 26 Apple reports an old iOS 18 number. Safari's own version is
+  // right when it is there, but a Home Screen app often leaves it out.
+  function iosVersion(os) {
+    var safari = /Version\/(\d+\.\d+)/.exec(navigator.userAgent);
+    if (safari && parseInt(safari[1], 10) >= 26) return 'iOS ' + safari[1];
+    if (os[1] === '18' && Number(os[2]) >= 6) return 'iOS 18 or later (Apple hides it)';
+    return 'iOS ' + os[1] + '.' + os[2];
+  }
+
   function openDb() {
     return new Promise(function (resolve, reject) {
       var request = indexedDB.open(DB_NAME, 1);
@@ -82,7 +91,7 @@
     row('checks', 'Notifications possible', push ? 'Yes' : (isApple() && !full ? 'Only from the Home Screen' : 'No'), push);
     var apple = /OS (\d+)_(\d+)/.exec(navigator.userAgent);
     var android = /Android (\d+)/.exec(navigator.userAgent);
-    row('checks', 'Phone software', apple ? 'iOS ' + apple[1] + '.' + apple[2] : android ? 'Android ' + android[1] : 'Computer or unknown');
+    row('checks', 'Phone software', apple ? iosVersion(apple) : android ? 'Android ' + android[1] : 'Computer or unknown');
 
     if (full) return;
     var steps = isApple()
