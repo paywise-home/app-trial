@@ -97,7 +97,7 @@
     waiting(true);
     var reply;
     try {
-      reply = await ask({ action: 'hello' });
+      reply = await ask({ action: 'hello', home: true });
     } catch (e) {
       return waiting(true, true);
     }
@@ -105,6 +105,8 @@
     if (!reply.ok) return denied();
     me = reply;
     window.stageNotify.load(ask);
+    if (typeof reply.home === 'string') load('home', reply.home);
+    delete me.home;
     history.replaceState({ view: 'home', owner: '' }, '');
     go('home', '', false);
   }
@@ -118,14 +120,16 @@
 
   // ---- Pages ---------------------------------------------------------------
 
-  function load(view) {
+  // ready: the page's HTML, when it came with another reply.
+  function load(view, ready) {
     if (pages[view]) return;
     var page = pages[view] = { view: view, ready: false, at: Date.now() };
     var frame = page.frame = document.createElement('iframe');
     // Scripts, but no origin of its own: no storage, and no reach into this page.
     frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals');
     frame.title = view;
-    page.html = ask({ action: 'call', name: 'getSitePage', args: [view] }).then(function (reply) {
+    var got = ready ? Promise.resolve({ ok: true, result: ready }) : ask({ action: 'call', name: 'getSitePage', args: [view] });
+    page.html = got.then(function (reply) {
       if (!reply.ok || typeof reply.result !== 'string') throw new Error('refused');
       return reply.result.replace('<head>', function () {
         return '<head><meta name="viewport" content="width=device-width, initial-scale=1"><scr' + 'ipt>(' + window.pageShim + ')();</scr' + 'ipt>';
