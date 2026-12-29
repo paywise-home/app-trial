@@ -71,7 +71,7 @@ function pageShim() {
     pill.setAttribute('role', 'status');
     pill.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);padding:8px 16px;border-radius:20px;background:#2B2A78;color:#fff;font:600 13px system-ui,sans-serif;white-space:nowrap;z-index:9999;display:none;pointer-events:none';
     document.body.appendChild(pill);
-    var FAR = 90;
+    var FAR = 170;
     var from = null;
     var pulled = 0;
     function say(text) { pill.textContent = text; pill.style.display = text ? 'block' : 'none'; }
@@ -89,9 +89,11 @@ function pageShim() {
         say('');
         return;
       }
+      // Held from the first downward move, or the iPhone's bounce takes the touch.
+      if (down > 0 && e.cancelable) e.preventDefault();
       pulled = down;
       say(down > FAR ? 'Release to refresh' : down > 20 ? 'Pull to refresh' : '');
-    }, { passive: true });
+    }, { passive: false });
     addEventListener('touchend', function () {
       if (!from) return;
       from = null;

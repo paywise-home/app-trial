@@ -2,6 +2,8 @@
 // sealed frame and can only send it messages.
 (function () {
   'use strict';
+  // Shown in the menu. Change it with the cache number in sw.js.
+  var VERSION = 5;
   var BASE = 'https://app.invalid/exec';
   var VIEWS = ['home', 'upcoming', 'orders', 'layby', 'bills'];
   var UBANK = {
@@ -225,7 +227,7 @@
       call(page, m);
     } else if (m.type === 'menu' && view === 'home') {
       byId('whose').textContent = me.person + ', ' + me.phone + '. Linked ' + new Date(me.linked).toLocaleDateString('en-AU') + '.';
-      byId('speed').textContent = opened ? 'Opened in ' + opened.toFixed(1) + ' seconds.' : '';
+      byId('speed').textContent = (opened ? 'Opened in ' + opened.toFixed(1) + ' seconds. ' : '') + 'Version ' + VERSION + '.';
       show('menu', true);
     } else if (m.type === 'ubank') {
       openUbank();
