@@ -4,6 +4,7 @@
   var WAS_ON = 'trialApp.notify';
   var send;
   var publicKey;
+  var taps = 0;
 
   function byId(id) { return document.getElementById(id); }
 
@@ -62,10 +63,18 @@
     }
   }
 
-  async function test() {
+  async function test(event) {
+    // What set this off, to trace tests nobody remembers asking for.
+    taps += 1;
+    var tap = {
+      id: Math.random().toString(36).slice(2, 10),
+      n: taps,
+      by: event.pointerType || '',
+      down: Math.round(100 * event.clientY / window.innerHeight)
+    };
     show('Sending in 20 seconds. Close the app or lock the phone now.', false, false);
     try {
-      var reply = await send({ action: 'testPush' });
+      var reply = await send({ action: 'testPush', tap: tap });
       var accepted = reply.ok && reply.status >= 200 && reply.status < 300;
       show(accepted ? 'Sent. The push service accepted it.' : 'Not sent' + (reply.ok ? ' (' + reply.status + ').' : '.'), false, true);
     } catch (e) {
