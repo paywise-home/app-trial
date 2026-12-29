@@ -42,6 +42,12 @@
     <ul id="payments"></ul>
     <button id="pay-refresh" type="button">Refresh</button>
   </section>
+  <section id="notify-card" hidden>
+    <h2>Notifications</h2>
+    <p id="notify-state" role="status"></p>
+    <button id="notify-on" type="button" hidden>Turn on notifications</button>
+    <button id="notify-test" type="button" hidden>Send a test in 20 seconds</button>
+  </section>
   <section>
     <h2>This phone</h2>
     <dl id="checks"></dl>
@@ -63,6 +69,7 @@
   <div id="loading-text">Loading</div>
 </div>
 <script src="pay.js"></script>
+<script src="notify.js"></script>
 <script src="link.js"></script>
 <script src="app.js"></script>
 </body>
