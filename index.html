@@ -36,6 +36,12 @@
     </form>
     <button id="forget" type="button" hidden>Forget the link on this phone</button>
   </section>
+  <section id="payments-card" hidden>
+    <h2>Payments</h2>
+    <p id="pay-state" role="status"></p>
+    <ul id="payments"></ul>
+    <button id="pay-refresh" type="button">Refresh</button>
+  </section>
   <section>
     <h2>This phone</h2>
     <dl id="checks"></dl>
@@ -56,6 +62,7 @@
   </svg>
   <div id="loading-text">Loading</div>
 </div>
+<script src="pay.js"></script>
 <script src="link.js"></script>
 <script src="app.js"></script>
 </body>

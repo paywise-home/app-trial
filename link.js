@@ -36,6 +36,7 @@
 
   async function check() {
     var link = saved();
+    window.trialPayments.hide();
     if (!link) return show('This phone is not linked.', false);
     show('Checking the link...', true);
     var started = Date.now();
@@ -45,6 +46,10 @@
       // The key is kept when refused: the door says the same thing when it is only busy.
       show(reply.ok ? 'Linked as ' + reply.person + ' (' + reply.phone + '). Checked in ' + seconds + ' s.'
         : 'The door refused this phone.', true);
+      if (reply.ok) window.trialPayments.load(function (message) {
+        message.key = link.key;
+        return ask(link.door, message);
+      });
     } catch (e) {
       show('Could not reach the door.', true);
     }
