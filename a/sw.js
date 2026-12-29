@@ -1,0 +1,48 @@
+'use strict';
+importScripts('config.js');
+// Change the number whenever a file below changes.
+var CACHE = 'stagea-1';
+var FILES = ['./', 'index.html', 'app.css', 'app.js', 'shim.js', 'notify.js', 'config.js', 'frame.html', 'manifest.webmanifest'];
+
+self.addEventListener('install', function (event) {
+  event.waitUntil(caches.open(CACHE).then(function (cache) {
+    return cache.addAll(FILES.map(function (file) { return new Request(file, { cache: 'reload' }); }));
+  }).then(function () { return self.skipWaiting(); }));
+});
+
+self.addEventListener('activate', function (event) {
+  event.waitUntil(caches.keys().then(function (names) {
+    return Promise.all(names.filter(function (n) { return n.indexOf('stagea-') === 0 && n !== CACHE; })
+      .map(function (n) { return caches.delete(n); }));
+  }).then(function () { return self.clients.claim(); }));
+});
+
+// The saved copy first, so the app opens at once. Only this app's own files:
+// nothing from the door is ever stored.
+self.addEventListener('fetch', function (event) {
+  if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
+  event.respondWith(caches.open(CACHE).then(function (cache) {
+    return cache.match(event.request, { ignoreSearch: true }).then(function (hit) { return hit || fetch(event.request); });
+  }));
+});
+
+// Shows the message first, then reports that it was shown.
+self.addEventListener('push', function (event) {
+  var message = {};
+  try { message = event.data.json(); } catch (e) { /* show the plain wording */ }
+  event.waitUntil(self.registration.showNotification(message.title || 'Home app trial', {
+    body: message.body || 'Open the app to see what changed.',
+    icon: '../icon-192.png'
+  }).then(function () {
+    if (!message.id) return;
+    return fetch(self.DOOR_URL, { method: 'POST', body: JSON.stringify({ action: 'shown', id: message.id }) }).catch(function () {});
+  }));
+});
+
+self.addEventListener('notificationclick', function (event) {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (open) {
+    var mine = open.filter(function (c) { return c.url.indexOf(self.registration.scope) === 0; })[0];
+    return mine ? mine.focus() : self.clients.openWindow('./');
+  }));
+});
