@@ -1,4 +1,4 @@
-html, body { margin: 0; height: 100%; background: #F3F4FA; font-family: system-ui, sans-serif; color: #14163a; }
+html, body { margin: 0; height: 100%; background: #F3F4FA; font-family: system-ui, sans-serif; color: #14163a; overscroll-behavior: none; }
 [hidden] { display: none !important; }
 #pages iframe { position: fixed; top: env(safe-area-inset-top); left: 0; width: 100%; height: calc(100% - env(safe-area-inset-top)); border: 0; visibility: hidden; background: #F3F4FA; }
 #pages iframe.on { visibility: visible; }

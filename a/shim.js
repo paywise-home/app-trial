@@ -61,7 +61,54 @@ function pageShim() {
     else send({ type: 'link', href: href });
   }, true);
 
+  // Pull down at the top of a page to refresh that page. The browser's own pull,
+  // which reloads the whole app, is switched off.
+  function pullToRefresh() {
+    var style = document.createElement('style');
+    style.textContent = 'html,body{overscroll-behavior-y:none}';
+    document.head.appendChild(style);
+    var pill = document.createElement('div');
+    pill.setAttribute('role', 'status');
+    pill.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);padding:8px 16px;border-radius:20px;background:#2B2A78;color:#fff;font:600 13px system-ui,sans-serif;white-space:nowrap;z-index:9999;display:none;pointer-events:none';
+    document.body.appendChild(pill);
+    var FAR = 90;
+    var from = null;
+    var pulled = 0;
+    function say(text) { pill.textContent = text; pill.style.display = text ? 'block' : 'none'; }
+    addEventListener('touchstart', function (e) {
+      pulled = 0;
+      from = e.touches.length === 1 && window.scrollY <= 0 && idle() && typeof window.siteRefresh === 'function'
+        ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+    }, { passive: true });
+    addEventListener('touchmove', function (e) {
+      if (!from) return;
+      var down = e.touches[0].clientY - from.y;
+      // Sideways or back up again: not a pull.
+      if (e.touches.length !== 1 || window.scrollY > 0 || Math.abs(e.touches[0].clientX - from.x) > Math.max(down, 20)) {
+        from = null;
+        say('');
+        return;
+      }
+      pulled = down;
+      say(down > FAR ? 'Release to refresh' : down > 20 ? 'Pull to refresh' : '');
+    }, { passive: true });
+    addEventListener('touchend', function () {
+      if (!from) return;
+      from = null;
+      if (pulled <= FAR) return say('');
+      say('Refreshing');
+      window.siteRefresh();
+      var wait = setInterval(function () {
+        if (window.siteBusy) return;
+        clearInterval(wait);
+        say('');
+      }, 300);
+    });
+    addEventListener('touchcancel', function () { from = null; say(''); });
+  }
+
   addEventListener('load', function () {
+    pullToRefresh();
     var card = document.querySelector('.site-card-home');
     if (card) {
       var button = document.createElement('button');
