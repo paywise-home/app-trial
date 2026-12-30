@@ -1,6 +1,6 @@
 // Put at the top of each page inside its sealed frame: stands in for Google's
 // own page object. The frame never sees the phone's key; it only sends messages.
-/* exported pageShim */
+/* exported pageShim, makeDrop */
 function pageShim() {
   window.siteIsFrame = true;
   var waiting = {};
@@ -68,133 +68,6 @@ function pageShim() {
     if (/ubank/i.test(href) || /(^| )bills-ubank( |$)/.test(link.className)) send({ type: 'ubank' });
     else send({ type: 'link', href: href });
   }, true);
-
-  // The drop that hangs from the top edge during a pull. Returns pull(distance),
-  // ready(on), spin() and away(); each only sets where the drop is heading.
-  function makeDrop() {
-    var NAVY = '#2B2A78';
-    var REST = 46;
-    var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var box = document.createElement('div');
-    box.setAttribute('aria-hidden', 'true');
-    box.style.cssText = 'position:fixed;top:0;left:50%;width:120px;height:150px;margin-left:-60px;z-index:9999;pointer-events:none;display:none';
-    // A white edge keeps navy visible on the navy cards.
-    box.innerHTML = '<svg width="120" height="150" viewBox="0 0 120 150" style="display:block;overflow:visible">' +
-      '<path data-p="stub" fill="' + NAVY + '"/>' +
-      '<path data-p="body" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" style="transition:fill .15s"/>' +
-      '<g data-p="ring" fill="none" stroke-width="3.5" stroke-linecap="round">' +
-      '<path stroke="#5B8DFF" d="M3 -11.6A12 12 0 0 1 11.6 -3"/><path stroke="#C084FC" d="M11.6 3A12 12 0 0 1 3 11.6"/>' +
-      '<path stroke="#FACC15" d="M-3 11.6A12 12 0 0 1 -11.6 3"/><path stroke="#4ADE80" d="M-11.6 -3A12 12 0 0 1 -3 -11.6"/></g>' +
-      '<g data-p="down" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M0 -6V6M-5 1L0 6L5 1"/></g>' +
-      '<g data-p="turn" fill="none" stroke="' + NAVY + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 -3A8 8 0 1 0 8 2M8.5 -9V-3H2.5"/></g></svg>';
-    document.body.appendChild(box);
-    var part = {};
-    box.querySelectorAll('[data-p]').forEach(function (el) { part[el.getAttribute('data-p')] = el; });
-
-    var mode = 'gone'; // gone, pull, ready, spin, away
-    var down = 0;
-    var y = -22;       // centre of the drop
-    var join = 1;      // 1 hangs from the edge, 0 has let go
-    var pop = 0;       // brief swell on letting go
-    var angle = 0;
-    var last = 0;
-    var frame = 0;
-
-    function near(from, to, speed, dt) { return to + (from - to) * Math.exp(-speed * dt); }
-    function n(v) { return v.toFixed(1); }
-    function icon(name, on, size, turn) {
-      part[name].style.opacity = on;
-      part[name].setAttribute('transform', 'translate(60 ' + n(y) + ') rotate(' + n(turn) + ') scale(' + size.toFixed(2) + ')');
-    }
-
-    function draw() {
-      var full = Math.min(1, down / 170);
-      var hung = mode === 'pull' || mode === 'away';
-      var r = (mode === 'pull' ? 11 + 8 * full : 19) + 3 * pop;
-      var top = y - r;
-      var body;
-      if (join > 0.5) {
-        // One piece: wide at the edge, a neck that thins with the pull, a round end.
-        var wide = 20 + 12 * full;
-        var neck = Math.max(2, (r - 1) * (1 - full) + 2) * Math.min(1, (join - 0.5) * 2 + 0.2);
-        var mid = Math.max(0, top * 0.6);
-        body = 'M' + n(60 - wide) + ' -4C' + n(60 - wide * 0.4) + ' -2 ' + n(60 - neck) + ' ' + n(mid * 0.4) + ' ' + n(60 - neck) + ' ' + n(mid) +
-          'C' + n(60 - neck) + ' ' + n(top + r * 0.35) + ' ' + n(60 - r) + ' ' + n(y - r * 0.6) + ' ' + n(60 - r) + ' ' + n(y) +
-          'A' + n(r) + ' ' + n(r) + ' 0 0 0 ' + n(60 + r) + ' ' + n(y) +
-          'C' + n(60 + r) + ' ' + n(y - r * 0.6) + ' ' + n(60 + neck) + ' ' + n(top + r * 0.35) + ' ' + n(60 + neck) + ' ' + n(mid) +
-          'C' + n(60 + neck) + ' ' + n(mid * 0.4) + ' ' + n(60 + wide * 0.4) + ' -2 ' + n(60 + wide) + ' -4Z';
-        part.stub.setAttribute('d', '');
-      } else {
-        // Two pieces: a round drop whose tail shrinks, and a bead drawn back up.
-        var tail = join * 2;
-        var tip = top - 16 * tail;
-        var side = r * 0.55 * (1 - tail);
-        var shoulder = r * (0.55 + 0.1 * tail);
-        body = 'M60 ' + n(tip) + 'C' + n(60 - side) + ' ' + n(tip) + ' ' + n(60 - r) + ' ' + n(y - shoulder) + ' ' + n(60 - r) + ' ' + n(y) +
-          'A' + n(r) + ' ' + n(r) + ' 0 0 0 ' + n(60 + r) + ' ' + n(y) +
-          'C' + n(60 + r) + ' ' + n(y - shoulder) + ' ' + n(60 + side) + ' ' + n(tip) + ' 60 ' + n(tip) + 'Z';
-        part.stub.setAttribute('d', tail > 0.02 ? 'M28 -4Q58 -2 60 ' + n(26 * tail) + 'Q62 -2 92 -4Z' : '');
-      }
-      part.body.setAttribute('d', body);
-      part.body.setAttribute('fill', mode === 'ready' ? '#4ADE80' : NAVY);
-      icon('down', mode === 'pull' ? Math.max(0, Math.min(1, full * 2 - 0.4)) : 0, 0.6 + 0.4 * full, 0);
-      icon('turn', mode === 'ready' ? 1 : 0, 1 + 0.25 * pop, still ? 0 : -90 * join);
-      icon('ring', mode === 'spin' || (mode === 'away' && join < 0.5) ? 1 : 0, 1, angle);
-      box.style.opacity = still && hung ? (mode === 'pull' ? Math.min(1, down / 60) : 0) : 1;
-    }
-
-    function step(now) {
-      var dt = Math.min(0.05, (now - last) / 1000 || 0.016);
-      last = now;
-      var full = Math.min(1, down / 170);
-      var goal = mode === 'pull' ? -22 + 92 * full
-        : mode === 'ready' ? 74 + 14 * (1 - Math.exp(-Math.max(0, down - 170) / 120))
-        : mode === 'spin' ? REST : -26;
-      if (still) {
-        // Less motion: one round drop in one place that only changes colour and icon.
-        y = REST;
-        join = 0;
-        pop = 0;
-      } else {
-        y = near(y, goal, mode === 'pull' || mode === 'ready' ? 30 : mode === 'spin' ? 12 : 11, dt);
-        join = near(join, mode === 'ready' || mode === 'spin' ? 0 : 1, mode === 'away' ? 7 : 16, dt);
-        pop = near(pop, 0, 9, dt);
-        if (mode === 'spin' || mode === 'away') angle = (angle + 400 * dt) % 360;
-      }
-      draw();
-      if (mode === 'away' && (still || y < -23)) {
-        mode = 'gone';
-        box.style.display = 'none';
-        frame = 0;
-        return;
-      }
-      frame = requestAnimationFrame(step);
-    }
-    function wake() {
-      if (frame) return;
-      y = -22;
-      join = 1;
-      pop = 0;
-      last = 0;
-      box.style.display = 'block';
-      frame = requestAnimationFrame(step);
-    }
-    return {
-      pull: function (distance) {
-        down = Math.max(0, distance);
-        if (mode === 'gone' && !down) return;
-        if (mode !== 'ready') mode = 'pull';
-        wake();
-      },
-      ready: function (on) {
-        if (mode === 'gone') return;
-        if (on && mode !== 'ready') pop = 1;
-        mode = on ? 'ready' : 'pull';
-      },
-      spin: function () { mode = 'spin'; },
-      away: function () { if (mode !== 'gone') mode = 'away'; }
-    };
-  }
 
   // Pull down at the top of a page to refresh that page. The browser's own pull,
   // which reloads the whole app, is switched off.
@@ -350,4 +223,135 @@ function pageShim() {
     }
     send({ type: 'shown' });
   });
+}
+
+// The drop that hangs from the top edge during a pull. Returns pull(distance),
+// ready(on), spin() and away(); each only sets where the drop is heading.
+function makeDrop() {
+  var NAVY = '#2B2A78';
+  var REST = 46;
+  var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var box = document.createElement('div');
+  box.setAttribute('aria-hidden', 'true');
+  box.style.cssText = 'position:fixed;top:0;left:50%;width:120px;height:150px;margin-left:-60px;z-index:9999;pointer-events:none;display:none';
+  // A white edge keeps navy visible on the navy cards.
+  box.innerHTML = '<svg width="120" height="150" viewBox="0 0 120 150">' +
+    '<path data-p="stub" fill="' + NAVY + '"/>' +
+    '<path data-p="body" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>' +
+    '<g data-p="ring" fill="none" stroke-width="3.5" stroke-linecap="round">' +
+    '<path stroke="#5B8DFF" d="M3 -11.6A12 12 0 0 1 11.6 -3"/><path stroke="#C084FC" d="M11.6 3A12 12 0 0 1 3 11.6"/>' +
+    '<path stroke="#FACC15" d="M-3 11.6A12 12 0 0 1 -11.6 3"/><path stroke="#4ADE80" d="M-11.6 -3A12 12 0 0 1 -3 -11.6"/></g>' +
+    '<g data-p="down" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M0 -6V6M-5 1L0 6L5 1"/></g>' +
+    '<g data-p="turn" fill="none" stroke="' + NAVY + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 -3A8 8 0 1 0 8 2M8.5 -9V-3H2.5"/></g></svg>';
+  document.body.appendChild(box);
+  box.querySelector('svg').style.cssText = 'display:block;overflow:visible';
+  box.querySelector('[data-p="body"]').style.transition = 'fill .15s';
+  var part = {};
+  box.querySelectorAll('[data-p]').forEach(function (el) { part[el.getAttribute('data-p')] = el; });
+
+  var mode = 'gone'; // gone, pull, ready, spin, away
+  var down = 0;
+  var y = -22;       // centre of the drop
+  var join = 1;      // 1 hangs from the edge, 0 has let go
+  var pop = 0;       // brief swell on letting go
+  var angle = 0;
+  var last = 0;
+  var frame = 0;
+
+  function near(from, to, speed, dt) { return to + (from - to) * Math.exp(-speed * dt); }
+  function n(v) { return v.toFixed(1); }
+  function icon(name, on, size, turn) {
+    part[name].style.opacity = on;
+    part[name].setAttribute('transform', 'translate(60 ' + n(y) + ') rotate(' + n(turn) + ') scale(' + size.toFixed(2) + ')');
+  }
+
+  function draw() {
+    var full = Math.min(1, down / 170);
+    var hung = mode === 'pull' || mode === 'away';
+    var r = (mode === 'pull' ? 11 + 8 * full : 19) + 3 * pop;
+    var top = y - r;
+    var body;
+    if (join > 0.5) {
+      // One piece: wide at the edge, a neck that thins with the pull, a round end.
+      var wide = 20 + 12 * full;
+      var neck = Math.max(2, (r - 1) * (1 - full) + 2) * Math.min(1, (join - 0.5) * 2 + 0.2);
+      var mid = Math.max(0, top * 0.6);
+      body = 'M' + n(60 - wide) + ' -4C' + n(60 - wide * 0.4) + ' -2 ' + n(60 - neck) + ' ' + n(mid * 0.4) + ' ' + n(60 - neck) + ' ' + n(mid) +
+        'C' + n(60 - neck) + ' ' + n(top + r * 0.35) + ' ' + n(60 - r) + ' ' + n(y - r * 0.6) + ' ' + n(60 - r) + ' ' + n(y) +
+        'A' + n(r) + ' ' + n(r) + ' 0 0 0 ' + n(60 + r) + ' ' + n(y) +
+        'C' + n(60 + r) + ' ' + n(y - r * 0.6) + ' ' + n(60 + neck) + ' ' + n(top + r * 0.35) + ' ' + n(60 + neck) + ' ' + n(mid) +
+        'C' + n(60 + neck) + ' ' + n(mid * 0.4) + ' ' + n(60 + wide * 0.4) + ' -2 ' + n(60 + wide) + ' -4Z';
+      part.stub.setAttribute('d', '');
+    } else {
+      // Two pieces: a round drop whose tail shrinks, and a bead drawn back up.
+      var tail = join * 2;
+      var tip = top - 16 * tail;
+      var side = r * 0.55 * (1 - tail);
+      var shoulder = r * (0.55 + 0.1 * tail);
+      body = 'M60 ' + n(tip) + 'C' + n(60 - side) + ' ' + n(tip) + ' ' + n(60 - r) + ' ' + n(y - shoulder) + ' ' + n(60 - r) + ' ' + n(y) +
+        'A' + n(r) + ' ' + n(r) + ' 0 0 0 ' + n(60 + r) + ' ' + n(y) +
+        'C' + n(60 + r) + ' ' + n(y - shoulder) + ' ' + n(60 + side) + ' ' + n(tip) + ' 60 ' + n(tip) + 'Z';
+      part.stub.setAttribute('d', tail > 0.02 ? 'M28 -4Q58 -2 60 ' + n(26 * tail) + 'Q62 -2 92 -4Z' : '');
+    }
+    part.body.setAttribute('d', body);
+    part.body.setAttribute('fill', mode === 'ready' ? '#4ADE80' : NAVY);
+    icon('down', mode === 'pull' ? Math.max(0, Math.min(1, full * 2 - 0.4)) : 0, 0.6 + 0.4 * full, 0);
+    icon('turn', mode === 'ready' ? 1 : 0, 1 + 0.25 * pop, still ? 0 : -90 * join);
+    icon('ring', mode === 'spin' || (mode === 'away' && join < 0.5) ? 1 : 0, 1, angle);
+    box.style.opacity = still && hung ? (mode === 'pull' ? Math.min(1, down / 60) : 0) : 1;
+  }
+
+  function step(now) {
+    var dt = Math.min(0.05, (now - last) / 1000 || 0.016);
+    last = now;
+    var full = Math.min(1, down / 170);
+    var goal = mode === 'pull' ? -22 + 92 * full
+      : mode === 'ready' ? 74 + 14 * (1 - Math.exp(-Math.max(0, down - 170) / 120))
+      : mode === 'spin' ? REST : -26;
+    if (still) {
+      // Less motion: one round drop in one place that only changes colour and icon.
+      y = REST;
+      join = 0;
+      pop = 0;
+    } else {
+      y = near(y, goal, mode === 'pull' || mode === 'ready' ? 30 : mode === 'spin' ? 12 : 11, dt);
+      join = near(join, mode === 'ready' || mode === 'spin' ? 0 : 1, mode === 'away' ? 7 : 16, dt);
+      pop = near(pop, 0, 9, dt);
+      if (mode === 'spin' || mode === 'away') angle = (angle + 400 * dt) % 360;
+    }
+    draw();
+    if (mode === 'away' && (still || y < -23)) {
+      mode = 'gone';
+      box.style.display = 'none';
+      frame = 0;
+      return;
+    }
+    frame = requestAnimationFrame(step);
+  }
+  function wake() {
+    if (frame) return;
+    y = -22;
+    join = 1;
+    pop = 0;
+    last = 0;
+    box.style.display = 'block';
+    frame = requestAnimationFrame(step);
+  }
+  return {
+    pull: function (distance) {
+      down = Math.max(0, distance);
+      if (mode === 'gone' && !down) return;
+      if (mode !== 'ready') mode = 'pull';
+      wake();
+    },
+    ready: function (on) {
+      if (mode === 'gone') return;
+      if (on && mode !== 'ready') pop = 1;
+      mode = on ? 'ready' : 'pull';
+    },
+    spin: function () { mode = 'spin'; },
+    away: function () { if (mode !== 'gone') mode = 'away'; },
+    // Centred here, in pixels from the left, instead of mid screen.
+    at: function (x) { box.style.left = x + 'px'; box.style.top = 'env(safe-area-inset-top)'; }
+  };
 }

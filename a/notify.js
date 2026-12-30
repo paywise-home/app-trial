@@ -47,10 +47,12 @@
 
   // Each time the app opens or comes back: check the sign-up and renew it.
   // quiet: leaves what is showing until there is an answer.
-  async function check(quiet) {
+  // fresh: a pull to refresh, so the door is asked even if it last said Stopped.
+  async function check(quiet, fresh) {
     var mine = ++turn;
     var show = function (next) { if (mine === turn) { if (next) draw(next); else drawStatus(); } };
-    if (!quiet) { note(''); show('checking'); }
+    if (!quiet) show('checking');
+    if (!quiet || fresh) note('');
     if (!supported()) return show('none');
     permission = Notification.permission;
     try {
@@ -59,7 +61,7 @@
       if (!reply.ok) return show('unknown');
       publicKey = reply.publicKey;
       if (permission === 'denied') return show('blocked');
-      if (status === 'Stopped') return show('stopped');
+      if (status === 'Stopped' && !fresh) return show('stopped');
       var worker = await navigator.serviceWorker.ready;
       var current = await worker.pushManager.getSubscription();
       if (mine !== turn) return;
@@ -68,9 +70,10 @@
         return show();
       }
       // The door still counts on a sign-up this phone has lost.
-      show(status === 'Working' || status === 'Not confirmed' ? 'stopped' : 'off');
+      show(status === 'Off' || !status ? 'off' : 'stopped');
     } catch (e) {
       if (!quiet) show('unknown');
+      else if (fresh && mine === turn) note('Could not check. Pull down to try again.');
     }
   }
 
@@ -81,13 +84,14 @@
     var before = state;
     var button = byId('notify-on');
     turn++;
+    var words = button.textContent;
     button.disabled = true;
     note('');
     try {
       permission = await Notification.requestPermission();
       if (permission === 'denied') { draw('blocked'); return false; }
       if (permission !== 'granted') { draw(before); note('Not turned on. Tap Allow when the phone asks.'); return false; }
-      note('Turning on...');
+      button.textContent = 'Turning on...';
       if (!publicKey) publicKey = (await send({ action: 'pushKey' })).publicKey;
       var worker = await navigator.serviceWorker.ready;
       var current = await worker.pushManager.getSubscription();
@@ -102,6 +106,7 @@
       note('Could not turn them on. Check your connection and try again.');
       return false;
     } finally {
+      button.textContent = words;
       button.disabled = false;
     }
   }
@@ -152,6 +157,10 @@
   window.stageNotify = {
     load: function (sender, reminders, onChange) { send = sender; changed = onChange; status = ''; types = {}; take(reminders); check(); },
     again: function () { if (send && !byId('notify-on').disabled && !byId('notify-test').disabled) check(true); },
+    refresh: function () {
+      if (!send || byId('notify-on').disabled || byId('notify-test').disabled) return Promise.resolve();
+      return check(true, true);
+    },
     turnOn: turnOn,
     stopped: function () { return state === 'stopped'; }
   };

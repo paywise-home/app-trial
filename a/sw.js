@@ -1,8 +1,8 @@
 'use strict';
 importScripts('config.js');
 // Change the number whenever a file below changes.
-var CACHE = 'stagea-7';
-var FILES = ['./', 'index.html', 'app.css', 'app.js', 'shim.js', 'notify.js', 'config.js', 'frame.html', 'manifest.webmanifest'];
+var CACHE = 'stagea-8';
+var FILES = ['./', 'index.html', 'app.css', 'app.js', 'shim.js', 'notify.js', 'config.js', 'frame.html', 'manifest.webmanifest', 'badge.png'];
 
 self.addEventListener('install', function (event) {
   event.waitUntil(caches.open(CACHE).then(function (cache) {
@@ -33,6 +33,8 @@ self.addEventListener('push', function (event) {
   event.waitUntil(self.registration.showNotification(message.title || 'Home app trial', {
     body: message.body || 'Open the app to see what changed.',
     icon: '../icon-192.png',
+    // The small mark in Android's status bar: white on clear.
+    badge: 'badge.png',
     data: { id: message.id, view: message.view }
   }).then(function () {
     if (!message.id) return;

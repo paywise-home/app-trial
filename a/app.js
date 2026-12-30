@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   // Shown in the menu. Change it with the cache number in sw.js.
-  var VERSION = 7;
+  var VERSION = 8;
   var BASE = 'https://app.invalid/exec';
   var VIEWS = ['home', 'upcoming', 'orders', 'layby', 'bills'];
   var UBANK = {
@@ -186,6 +186,7 @@
     if (!menuOpen) return;
     menuOpen = false;
     drop();
+    endPull();
     var menu = byId('menu');
     menu.classList.remove('open');
     byId('menu-button').setAttribute('aria-expanded', 'false');
@@ -287,6 +288,49 @@
     e.preventDefault();
   }, true);
 
+  // Pull down at the top of the open menu: ask again how reminders are going.
+  // The same drop, and the same length of pull, as on the pages.
+  var FAR = 170;
+  var water = window.makeDrop();
+  var pullFrom = null;
+  var pulled = 0;
+  var pullBusy = false;
+
+  function endPull() {
+    pullFrom = null;
+    if (!pullBusy) water.away();
+  }
+  byId('drawer').addEventListener('touchstart', function (e) {
+    var t = e.touches[0];
+    pulled = 0;
+    pullFrom = menuOpen && !pullBusy && e.touches.length === 1 && byId('drawer').scrollTop < 1 ? { x: t.clientX, y: t.clientY } : null;
+  }, { passive: true });
+  byId('drawer').addEventListener('touchmove', function (e) {
+    if (!pullFrom) return;
+    var t = e.touches[0];
+    var down = t.clientY - pullFrom.y;
+    // Sideways is the swipe that closes; back up is scrolling.
+    if (e.touches.length !== 1 || byId('drawer').scrollTop >= 1 || Math.abs(t.clientX - pullFrom.x) > Math.max(down, 20)) return endPull();
+    if (down > 0 && e.cancelable) e.preventDefault();
+    pulled = down;
+    water.at(byId('drawer').offsetWidth / 2);
+    water.pull(down);
+    water.ready(down > FAR);
+  }, { passive: false });
+  byId('drawer').addEventListener('touchend', function (e) {
+    if (e.touches.length) return;
+    if (!pullFrom || pulled <= FAR) return endPull();
+    pullFrom = null;
+    pullBusy = true;
+    water.spin();
+    var began = Date.now();
+    window.stageNotify.refresh().then(function () {
+      // Long enough to be seen, even when the answer is quick.
+      setTimeout(function () { pullBusy = false; water.away(); }, Math.max(0, 700 - (Date.now() - began)));
+    });
+  });
+  byId('drawer').addEventListener('touchcancel', endPull);
+
   byId('menu-back').addEventListener('click', function () { closeMenu(); });
   byId('menu-button').addEventListener('click', function () { if (menuOpen) closeMenu(); else openMenu(spot); });
   addEventListener('keydown', function (e) {
@@ -344,7 +388,7 @@
     page.html = got.then(function (reply) {
       if (!reply.ok || typeof reply.result !== 'string') throw new Error('refused');
       return reply.result.replace('<head>', function () {
-        return '<head><meta name="viewport" content="width=device-width, initial-scale=1"><scr' + 'ipt>(' + window.pageShim + ')();</scr' + 'ipt>';
+        return '<head><meta name="viewport" content="width=device-width, initial-scale=1"><scr' + 'ipt>' + window.makeDrop + ';(' + window.pageShim + ')();</scr' + 'ipt>';
       });
     });
     page.html.catch(function () {
@@ -384,6 +428,8 @@
 
   async function call(page, m) {
     var write = !/^get[A-Za-z]*ForRefresh$/.test(m.name);
+    // Refreshing Home also asks how this phone's reminders are going.
+    if (m.name === 'getSiteHomeForRefresh') window.stageNotify.refresh();
     var answer = function (ok, result, error) { post_(page, { type: 'result', id: m.id, ok: ok, result: result, error: error }); };
     var request = null;
     try {
