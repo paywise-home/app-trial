@@ -47,18 +47,57 @@
   <button id="denied-link" type="button">Link this phone</button>
 </main>
 
-<div id="menu" class="sheet" hidden>
-  <div class="panel" role="dialog" aria-label="Menu">
-    <h2>Reminders</h2>
-    <p id="notify-state" role="status"></p>
-    <button id="notify-on" type="button" hidden>Turn on notifications</button>
-    <button id="notify-test" type="button" hidden>Send a test in 20 seconds</button>
-    <h2>This phone</h2>
-    <p id="whose"></p>
-    <p id="speed"></p>
-    <p id="pull"></p>
-    <button id="unlink" type="button">Unlink this phone</button>
-    <button id="close" type="button">Close</button>
+<div id="menu" role="dialog" aria-modal="true" aria-labelledby="menu-title" hidden>
+  <div id="menu-back"></div>
+  <div id="menu-spot">
+    <button id="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="drawer"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2B2A78" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M4 6H20"></path><path d="M4 12H20"></path><path d="M4 18H20"></path></svg></button>
+  </div>
+  <div id="drawer" tabindex="-1">
+    <div class="top"><h2 id="menu-title">Menu</h2><div class="stripe" aria-hidden="true"></div></div>
+    <section class="box" aria-labelledby="head-reminders">
+      <h3 id="head-reminders"><span class="tile blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg></span>Reminders</h3>
+      <div id="notify-status" role="status">
+        <div class="status good" data-when="on" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg><div><strong>Working</strong></div></div>
+        <div class="status quiet" data-when="checking"><div><strong>Checking...</strong></div></div>
+        <div class="status quiet" data-when="unconfirmed" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4L2.8 20h18.4zM12 10v4M12 17v.1"/></svg><div><strong>Not confirmed</strong><span>The last one may not have arrived</span></div></div>
+        <div class="status quiet" data-when="none" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4L2.8 20h18.4zM12 10v4M12 17v.1"/></svg><div><strong>Not available</strong><span>This phone cannot get reminders here</span></div></div>
+        <div class="status quiet" data-when="unknown" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4L2.8 20h18.4zM12 10v4M12 17v.1"/></svg><div><strong>Could not check</strong><span>Check your connection and reopen the app</span></div></div>
+        <div class="status quiet" data-when="off" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 9-5.2M18 11v3M4 18h13M10 21h4M4 4l16 16"/></svg><div><strong>Off</strong><span>This phone gets no reminders</span></div></div>
+        <div class="status warn" data-when="stopped" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4L2.8 20h18.4zM12 10v4M12 17v.1"/></svg><div><strong>Stopped</strong><span>Turn them on again to fix this</span></div></div>
+        <div class="status warn" data-when="blocked" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 9-5.2M18 11v3M4 18h13M10 21h4M4 4l16 16"/></svg><div><strong>Blocked</strong><span>Your phone settings are stopping them</span></div></div>
+      </div>
+      <div class="steps" data-when="blocked" hidden>
+        <strong>How to allow them</strong>
+        <ol data-kind="android"><li>Go to your home screen.</li><li>Press and hold this app's icon.</li><li>Tap <b>App info</b>, then <b>Notifications</b>.</li><li>Turn notifications on, then come back here.</li></ol>
+        <ol data-kind="iphone"><li>Open the iPhone's <b>Settings</b>.</li><li>Tap <b>Notifications</b>.</li><li>Find this app in the list and tap it.</li><li>Turn on <b>Allow Notifications</b>, then come back here.</li></ol>
+      </div>
+      <button id="notify-on" class="main" type="button" data-when="off stopped" hidden>Turn on reminders</button>
+      <div class="rows" data-when="on unconfirmed" hidden>
+        <button class="switch" type="button" role="switch" data-type="thursday" aria-checked="false" aria-labelledby="t1" aria-describedby="d1"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg><span class="words"><b id="t1">Thursday summary</b><small id="d1">What is due this week</small></span><i></i></button>
+        <button class="switch" type="button" role="switch" data-type="overdue" aria-checked="false" aria-labelledby="t2" aria-describedby="d2"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="words"><b id="t2">Overdue payments</b><small id="d2">If one is missed</small></span><i></i></button>
+        <button class="switch" type="button" role="switch" data-type="topup" aria-checked="false" aria-labelledby="t3" aria-describedby="d3"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 7V5H6a2 2 0 0 0 0 4h14v11H6a2 2 0 0 1-2-2V7M16 14.5v.1"/></svg><span class="words"><b id="t3">Bills top-up</b><small id="d3">If Bills may run short</small></span><i></i></button>
+      </div>
+      <button id="notify-test" class="plain" type="button" data-when="on unconfirmed" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg><span>Send a test</span></button>
+      <p id="notify-note" role="status"></p>
+    </section>
+    <section class="box" aria-labelledby="head-phone">
+      <h3 id="head-phone"><span class="tile purple"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M11 18h2"/></svg></span>This phone</h3>
+      <dl><div><dt>Name</dt><dd id="phone-name"></dd></div><div><dt>Belongs to</dt><dd id="phone-whose"></dd></div><div><dt>Linked</dt><dd id="phone-linked"></dd></div></dl>
+    </section>
+    <section id="manage-area" hidden>
+      <button id="manage" type="button"><span class="tile yellow"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 5.2L10.5 2.5L13.5 2.5L13.7 5.2L15.6 6.0L17.6 4.2L19.8 6.4L18.0 8.4L18.8 10.3L21.5 10.5L21.5 13.5L18.8 13.7L18.0 15.6L19.8 17.6L17.6 19.8L15.6 18.0L13.7 18.8L13.5 21.5L10.5 21.5L10.3 18.8L8.4 18.0L6.4 19.8L4.2 17.6L6.0 15.6L5.2 13.7L2.5 13.5L2.5 10.5L5.2 10.3L6.0 8.4L4.2 6.4L6.4 4.2L8.4 6.0z"/><circle cx="12" cy="12" r="2.8"/></svg></span><span class="words"><b>Manage phones</b><small>Opens in Chrome</small></span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h10v10M18 6L6 18"/></svg></button>
+    </section>
+    <section class="end">
+      <button id="unlink" type="button"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 3 9M4 3l16 18"/></svg><span>Unlink this phone</span></button>
+      <div id="unlink-ask" role="group" aria-labelledby="unlink-q" hidden>
+        <strong id="unlink-q">Unlink this phone?</strong>
+        <p>The app will stop working here until you enter a new code.</p>
+        <p id="unlink-note" role="status"></p>
+        <button id="unlink-no" type="button">Keep it linked</button>
+        <button id="unlink-yes" type="button">Yes, unlink</button>
+      </div>
+      <p id="speed" class="tech"></p>
+    </section>
   </div>
 </div>
 

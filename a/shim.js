@@ -5,6 +5,9 @@ function pageShim() {
   window.siteIsFrame = true;
   var waiting = {};
   var next = 0;
+  var menuOpen = false;
+  var menuMoved = function () {};
+  var showStopped = function () {};
   function send(m) { parent.postMessage(m, '*'); }
   function runner(ok, fail) {
     return new Proxy({}, { get: function (unused, name) {
@@ -43,6 +46,11 @@ function pageShim() {
       else window.siteRefresh();
     } else if (m.type === 'wake') {
       if (typeof window.siteRefresh === 'function' && idle()) window.siteRefresh();
+    } else if (m.type === 'menu') {
+      menuOpen = m.open === true;
+      menuMoved();
+    } else if (m.type === 'reminders') {
+      showStopped(m.stopped === true);
     } else if (m.type === 'show') {
       if (typeof window.siteShow === 'function') window.siteShow(String(m.owner || ''));
       window.scrollTo(0, 0);
@@ -203,78 +211,43 @@ function pageShim() {
     var from = null;
     var pulled = 0;
     var refreshing = false;
-    var seen = null; // Temporary: what the last touch did, for the menu's "Pull check".
     var latest = {};
     function say(text) { if (words.textContent !== text) words.textContent = text; }
 
-    function report(why) {
-      if (!seen) return;
-      seen.why = seen.why || why;
-      // Taps and ordinary scrolling must not replace the last pull in the menu.
-      seen.pull = seen.far >= 20 || (seen.far >= 0 && (why === 'taken' || why === 'lost'));
-      send(seen);
-      seen = null;
-    }
-    function giveUp(why) {
+    function giveUp() {
       from = null;
-      if (seen && !seen.why) seen.why = why;
       if (refreshing) return;
       say('');
       drop.away();
     }
-    function whyNot(e) {
-      if (e.touches.length !== 1) return 'fingers';
-      if (window.scrollY >= 1) return 'scrolled';
-      if (refreshing) return 'busy';
-      if (typeof window.siteRefresh !== 'function') return 'unready';
-      return idle() ? '' : 'inuse';
+    function canPull() {
+      return window.scrollY < 1 && !refreshing && !menuOpen && typeof window.siteRefresh === 'function' && idle();
     }
 
     function start(e) {
-      if (e.touches.length > 1 && seen) {
-        seen.starts++;
-        giveUp('fingers');
-        return;
-      }
-      report('lost');
+      if (e.touches.length > 1) return giveUp();
       var t = e.touches[0];
       pulled = 0;
-      var why = whyNot(e);
-      seen = { type: 'touch', starts: 1, moves: 0, ends: 0, cancels: 0, scroll: window.scrollY, far: 0, held: false, why: why, x: t.clientX, y: t.clientY };
-      from = why ? null : { x: t.clientX, y: t.clientY };
+      from = canPull() ? { x: t.clientX, y: t.clientY } : null;
     }
     function move(e) {
-      var t = e.touches[0];
-      if (seen) {
-        seen.moves++;
-        seen.far = t.clientY - seen.y;
-      }
       if (!from) return;
+      var t = e.touches[0];
       var down = t.clientY - from.y;
       // Sideways or back up again: not a pull.
-      if (e.touches.length !== 1) return giveUp('fingers');
-      if (window.scrollY >= 1) return giveUp('scrolled');
-      if (Math.abs(t.clientX - from.x) > Math.max(down, 20)) return giveUp('sideways');
+      if (e.touches.length !== 1 || menuOpen || window.scrollY >= 1 || Math.abs(t.clientX - from.x) > Math.max(down, 20)) return giveUp();
       // Held from the first downward move, or the iPhone's bounce takes the touch.
-      if (down > 0 && e.cancelable) {
-        e.preventDefault();
-        if (seen) seen.held = true;
-      }
+      if (down > 0 && e.cancelable) e.preventDefault();
       pulled = down;
       drop.pull(down);
       drop.ready(down > FAR);
       say(down > FAR ? 'Release to refresh' : down > 20 ? 'Pull to refresh' : '');
     }
     function end(e) {
-      if (seen) {
-        seen.ends++;
-        if (e.changedTouches && e.changedTouches[0]) seen.far = e.changedTouches[0].clientY - seen.y;
-      }
       if (e.touches && e.touches.length) return;
-      var go = from && pulled > FAR;
-      if (from && !go) giveUp('short');
+      var go = from && pulled > FAR && !menuOpen;
+      if (from && !go) giveUp();
       from = null;
-      report(go ? 'refreshed' : 'short');
       if (!go) return;
       refreshing = true;
       say('Refreshing');
@@ -291,9 +264,7 @@ function pageShim() {
       }, 150);
     }
     function cancel() {
-      if (seen) seen.cancels++;
-      if (from) giveUp('taken');
-      report('taken');
+      if (from) giveUp();
     }
 
     // On both, because iPhones have missed touches in frames when only the window
@@ -320,9 +291,53 @@ function pageShim() {
       var button = document.createElement('button');
       button.type = 'button';
       button.setAttribute('aria-label', 'Menu');
-      button.textContent = '☰';
-      button.style.cssText = 'position:absolute;top:10px;right:10px;width:44px;height:44px;border:0;border-radius:12px;background:rgba(255,255,255,.9);color:#2B2A78;font-size:22px;z-index:3';
-      button.onclick = function () { send({ type: 'menu' }); };
+      button.setAttribute('aria-haspopup', 'dialog');
+      button.setAttribute('aria-expanded', 'false');
+      // The same size, colours and lines as #menu-button in the holding page,
+      // which is laid exactly over this one while the menu is open.
+      button.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2B2A78" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" style="display:block"><path d="M4 6H20"/><path d="M4 12H20"/><path d="M4 18H20"/></svg>';
+      button.style.cssText = 'position:absolute;top:10px;right:10px;width:44px;height:44px;margin:0;padding:10px;box-sizing:border-box;border:0;border-radius:12px;background:#fff;z-index:3;-webkit-tap-highlight-color:transparent';
+      var tell = function (type) {
+        var at = button.getBoundingClientRect();
+        send({ type: type, x: at.left, y: at.top });
+      };
+      button.onclick = function () { tell('menu'); };
+      var follow = function () { if (menuOpen) tell('menuAt'); };
+      addEventListener('scroll', follow, { passive: true });
+      addEventListener('resize', follow);
+      if (window.ResizeObserver) new ResizeObserver(follow).observe(document.body);
+      var hide = 0;
+      menuMoved = function () {
+        clearTimeout(hide);
+        button.setAttribute('aria-expanded', String(menuOpen));
+        if (menuOpen) {
+          follow();
+          // Once the copy is certainly on top. Back at once on closing, under it.
+          hide = setTimeout(function () { button.style.opacity = 0; }, 120);
+        } else {
+          button.style.opacity = 1;
+          button.focus({ preventScroll: true });
+        }
+      };
+
+      var box = document.createElement('section');
+      box.hidden = true;
+      box.innerHTML = '<div role="status"><strong style="display:block;font-size:17px">Reminders have stopped</strong>This phone is no longer getting them.</div>' +
+        '<button type="button" style="width:100%;min-height:48px;margin-top:12px;border:0;border-radius:12px;background:#2B2A78;color:#fff;font:inherit;font-weight:600">Turn back on</button>';
+      var turnOn = box.querySelector('button');
+      turnOn.onclick = function () {
+        turnOn.disabled = true;
+        turnOn.textContent = 'Turning on...';
+        tell('turnOn');
+      };
+      showStopped = function (on) {
+        turnOn.disabled = false;
+        turnOn.textContent = 'Turn back on';
+        box.hidden = !on;
+        box.style.cssText = on ? 'padding:16px 18px;border:1px solid #E5B93C;border-radius:18px;background:#FFF0C9;color:#6F4300' : 'display:none';
+      };
+      showStopped(false);
+      card.parentNode.insertBefore(box, card.nextSibling);
       card.style.position = 'relative';
       card.appendChild(button);
       // "Updated" moves beside "Remaining balance", out from under the button.

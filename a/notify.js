@@ -1,70 +1,158 @@
-// Turning notifications on, keeping the sign-up current and asking for a test.
+// Reminders in the menu: turning them on, keeping the sign-up current, the
+// switch for each type, and asking for a test.
 (function () {
   'use strict';
+  var TYPES = ['thursday', 'overdue', 'topup'];
   var send;
   var publicKey;
+  var status = '';     // the door's word for this phone
+  var types = {};
+  var state = 'checking';
+  var permission = '';
+  var turn = 0;        // only the newest check may draw
+  var changed = function () {};
 
   function byId(id) { return document.getElementById(id); }
-  function show(text, canTurnOn, canTest) {
-    byId('notify-state').textContent = text;
-    byId('notify-on').hidden = !canTurnOn;
-    byId('notify-test').hidden = !canTest;
+  function note(text) { byId('notify-note').textContent = text || ''; }
+  function switches() { return document.querySelectorAll('#menu .switch'); }
+  function supported() { return 'Notification' in window && 'PushManager' in window && 'serviceWorker' in navigator; }
+
+  // One of: checking, on, unconfirmed, off, stopped, blocked, none, unknown.
+  function draw(next) {
+    state = next;
+    document.querySelectorAll('#menu [data-when]').forEach(function (el) {
+      el.hidden = el.getAttribute('data-when').split(' ').indexOf(state) < 0;
+    });
+    switches().forEach(function (s) { s.setAttribute('aria-checked', String(types[s.getAttribute('data-type')] === true)); });
+    changed(state === 'stopped');
+  }
+  function take(reminders) {
+    if (!reminders) return;
+    status = reminders.status;
+    TYPES.forEach(function (t) { types[t] = !!(reminders.types && reminders.types[t] === true); });
+  }
+  function drawStatus() {
+    draw(status === 'Off' ? 'off' : status === 'Stopped' ? 'stopped' : status === 'Not confirmed' ? 'unconfirmed' : 'on');
   }
   function bytes(base64Url) {
     var plain = atob(base64Url.replace(/-/g, '+').replace(/_/g, '/'));
     return Uint8Array.from(plain, function (c) { return c.charCodeAt(0); });
   }
 
-  async function register(subscription) {
-    var reply = await send({ action: 'subscribe', subscription: subscription.toJSON() });
-    if (!reply.ok) throw new Error('refused');
-    show('Notifications are on.', false, true);
+  async function register(subscription, turnOn) {
+    var reply = await send({ action: 'subscribe', subscription: subscription.toJSON(), turnOn: turnOn });
+    if (!reply.ok || reply.busy) throw new Error('refused');
+    take(reply.reminders);
   }
 
-  // Each time the app opens: check the sign-up and renew it.
-  async function check() {
-    if (!('Notification' in window) || !('PushManager' in window)) return show('This phone cannot do notifications here.', false, false);
+  // Each time the app opens or comes back: check the sign-up and renew it.
+  // quiet: leaves what is showing until there is an answer.
+  async function check(quiet) {
+    var mine = ++turn;
+    var show = function (next) { if (mine === turn) { if (next) draw(next); else drawStatus(); } };
+    if (!quiet) { note(''); show('checking'); }
+    if (!supported()) return show('none');
+    permission = Notification.permission;
     try {
-      // Fetched ahead, so the tap below can sign up without waiting on the door.
+      // Fetched ahead, so a tap can sign up without waiting on the door.
       var reply = await send({ action: 'pushKey' });
-      if (!reply.ok) return show('The door refused notifications.', false, false);
+      if (!reply.ok) return show('unknown');
       publicKey = reply.publicKey;
-      if (Notification.permission === 'denied') return show('Notifications are blocked in the phone settings.', false, false);
+      if (permission === 'denied') return show('blocked');
+      if (status === 'Stopped') return show('stopped');
       var worker = await navigator.serviceWorker.ready;
       var current = await worker.pushManager.getSubscription();
-      if (current && Notification.permission === 'granted') return await register(current);
-      show('Notifications are off.', true, false);
+      if (mine !== turn) return;
+      if (current && permission === 'granted') {
+        await register(current, false);
+        return show();
+      }
+      // The door still counts on a sign-up this phone has lost.
+      show(status === 'Working' || status === 'Not confirmed' ? 'stopped' : 'off');
     } catch (e) {
-      show('Could not check notifications.', false, false);
+      if (!quiet) show('unknown');
     }
   }
 
+  // True when reminders are on. Asked first, straight from the tap, as the
+  // iPhone requires.
   async function turnOn() {
-    // Asked first, straight from the tap, as the iPhone requires.
-    var permission = await Notification.requestPermission();
-    if (permission !== 'granted') return show('Not allowed.', true, false);
-    show('Turning on...', false, false);
+    if (!supported()) return false;
+    var before = state;
+    var button = byId('notify-on');
+    turn++;
+    button.disabled = true;
+    note('');
     try {
+      permission = await Notification.requestPermission();
+      if (permission === 'denied') { draw('blocked'); return false; }
+      if (permission !== 'granted') { draw(before); note('Not turned on. Tap Allow when the phone asks.'); return false; }
+      note('Turning on...');
+      if (!publicKey) publicKey = (await send({ action: 'pushKey' })).publicKey;
       var worker = await navigator.serviceWorker.ready;
       var current = await worker.pushManager.getSubscription();
-      await register(current || await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(publicKey) }));
+      // A stopped sign-up may be dead, so it is replaced.
+      if (current && before === 'stopped') { await current.unsubscribe(); current = null; }
+      await register(current || await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(publicKey) }), true);
+      note('');
+      drawStatus();
+      return true;
     } catch (e) {
-      show('Could not turn them on: ' + e.name + '.', true, false);
+      draw(before);
+      note('Could not turn them on. Check your connection and try again.');
+      return false;
+    } finally {
+      button.disabled = false;
     }
+  }
+
+  async function flip(button) {
+    var name = button.getAttribute('data-type');
+    var want = {};
+    TYPES.forEach(function (t) { want[t] = types[t] === true; });
+    want[name] = !want[name];
+    note('');
+    button.setAttribute('aria-checked', String(want[name]));
+    switches().forEach(function (s) { s.disabled = true; });
+    try {
+      var reply = await send({ action: 'reminders', types: want });
+      if (!reply.ok || reply.busy) throw new Error('refused');
+      take(reply.reminders);
+      drawStatus();
+      if (state === 'off') byId('drawer').focus({ preventScroll: true });
+    } catch (e) {
+      button.setAttribute('aria-checked', String(types[name] === true));
+      note('Not saved. Check your connection and try again.');
+    }
+    switches().forEach(function (s) { s.disabled = false; });
   }
 
   async function test() {
-    show('Sending in 20 seconds. Close the app or lock the phone now.', false, false);
+    var button = byId('notify-test');
+    button.disabled = true;
+    note('On its way. Lock the phone and wait 20 seconds.');
     try {
       var reply = await send({ action: 'testPush' });
-      var accepted = reply.ok && reply.status >= 200 && reply.status < 300;
-      show(accepted ? 'Sent. The push service accepted it.' : 'Not sent.', false, true);
+      if (reply.status === 404 || reply.status === 410) { status = 'Stopped'; draw('stopped'); note(''); }
+      else note(reply.ok && reply.status >= 200 && reply.status < 300 ? 'Test sent.' : 'Not sent. Try again.');
     } catch (e) {
-      show('No reply. See whether it arrived.', false, true);
+      note('No reply. See whether it arrived.');
     }
+    button.disabled = false;
   }
 
   byId('notify-on').addEventListener('click', turnOn);
   byId('notify-test').addEventListener('click', test);
-  window.stageNotify = { load: function (sender) { send = sender; show('Checking notifications...', false, false); check(); } };
+  switches().forEach(function (s) { s.addEventListener('click', function () { flip(s); }); });
+  // Back from the phone's own settings.
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && send && supported() && Notification.permission !== permission) check();
+  });
+
+  window.stageNotify = {
+    load: function (sender, reminders, onChange) { send = sender; changed = onChange; status = ''; types = {}; take(reminders); check(); },
+    again: function () { if (send && !byId('notify-on').disabled && !byId('notify-test').disabled) check(true); },
+    turnOn: turnOn,
+    stopped: function () { return state === 'stopped'; }
+  };
 })();

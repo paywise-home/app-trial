@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   // Shown in the menu. Change it with the cache number in sw.js.
-  var VERSION = 6;
+  var VERSION = 7;
   var BASE = 'https://app.invalid/exec';
   var VIEWS = ['home', 'upcoming', 'orders', 'layby', 'bills'];
   var UBANK = {
@@ -21,8 +21,6 @@
   var me = null;
   var opened = 0;
   var hiddenAt = 0;
-  var touched = false;
-  var lastPull = '';
 
   function byId(id) { return document.getElementById(id); }
   function show(id, on) { byId(id).hidden = !on; }
@@ -70,10 +68,10 @@
   // ---- Screens -------------------------------------------------------------
 
   function clearPages() {
+    closeMenu(true);
     pages = {};
     current = '';
     byId('pages').textContent = '';
-    show('menu', false);
     show('ubank', false);
   }
 
@@ -108,11 +106,14 @@
     // The key is kept: a busy door gives the same answer.
     if (!reply.ok) return denied();
     me = reply;
-    window.stageNotify.load(ask);
+    window.stageNotify.load(ask, reply.reminders, tellHome);
     if (typeof reply.home === 'string') load('home', reply.home);
     delete me.home;
-    history.replaceState({ view: 'home', owner: '' }, '');
+    // Opened from a reminder: its page, with Home behind it for Back.
+    var first = location.hash.slice(1);
+    history.replaceState({ view: 'home', owner: '' }, '', location.pathname + location.search);
     go('home', '', false);
+    openView(first);
   }
 
   function waiting(on, failed) {
@@ -122,25 +123,207 @@
     byId('loading-text').textContent = failed ? 'Could not load. Check your connection.' : 'Loading';
   }
 
-  // Temporary: the last pull a page reported, in one line for the menu. Only
-  // whole numbers and the fixed words below are ever shown.
-  var PULL_WORDS = {
-    refreshed: 'Refreshed.',
-    short: 'Not used: let go too early.',
-    sideways: 'Not used: moved sideways.',
-    scrolled: 'Not used: page was not at the top.',
-    fingers: 'Not used: more than one finger.',
-    busy: 'Not used: already refreshing.',
-    unready: 'Not used: page was not ready.',
-    inuse: 'Not used: a pop-up or field was open.',
-    taken: 'Not used: the phone took over the touch.',
-    lost: 'Not used: the touch never finished.'
-  };
-  function pullLine(view, m) {
-    var whole = function (v) { return typeof v === 'number' && isFinite(v) ? Math.max(-9999, Math.min(9999, Math.round(v))) : 0; };
-    var why = typeof m.why === 'string' && Object.prototype.hasOwnProperty.call(PULL_WORDS, m.why) ? PULL_WORDS[m.why] : 'Not used: reason unknown.';
-    return 'Pull check, ' + view + ': ' + why + ' Start ' + whole(m.starts) + ', move ' + whole(m.moves) + ', end ' + whole(m.ends) +
-      ', cancel ' + whole(m.cancels) + ', scroll ' + whole(m.scroll) + ', distance ' + whole(m.far) + ', held ' + (m.held === true ? 'yes' : 'no') + '.';
+  // ---- Menu ----------------------------------------------------------------
+
+  // The menu button is drawn inside the Home page, under the dimmed layer. While
+  // the menu is open an exact copy sits over it, and that copy becomes the X.
+  // The menu has its own history entry, so Back closes it.
+  var SIZE = 44;
+  var menuOpen = false;
+  var menuEntry = false; // the current history entry is the menu's
+  var leaving = false;   // history.back() asked for, not finished yet
+  var afterLeaving = null;
+  var hideTimer = 0;
+  var spot = null;
+  var drag = null;
+  var dragEnded = 0;
+
+  function placeButton(m) {
+    var area = byId('menu-spot');
+    var fits = function (v, low, high, other) { return typeof v === 'number' && isFinite(v) ? Math.max(low, Math.min(high, v)) : other; };
+    // May be partly scrolled off the top; the area clips it just as the page does.
+    spot = { x: fits(m.x, 0, area.clientWidth - SIZE, area.clientWidth - SIZE - 25), y: fits(m.y, 14 - SIZE, area.clientHeight - SIZE, 29) };
+    byId('menu-button').style.left = spot.x + 'px';
+    byId('menu-button').style.top = spot.y + 'px';
+    // Never under the button, however narrow the phone.
+    byId('drawer').style.width = Math.max(220, Math.min(320, spot.x - 14)) + 'px';
+  }
+
+  function fillMenu() {
+    byId('phone-name').textContent = me.phone;
+    byId('phone-whose').textContent = me.person;
+    byId('phone-linked').textContent = new Date(me.linked).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' });
+    byId('speed').textContent = 'Version ' + VERSION + '.' + (opened ? ' Opened in ' + opened.toFixed(1) + ' seconds.' : '');
+    show('manage-area', !!phonesPage());
+    askUnlink(false);
+  }
+
+  function openMenu(m) {
+    if (menuOpen) return;
+    menuOpen = true;
+    clearTimeout(hideTimer);
+    if (!menuEntry) {
+      menuEntry = true;
+      history.pushState({ view: current, owner: owner, menu: true }, '');
+    }
+    var menu = byId('menu');
+    fillMenu();
+    var fresh = menu.hidden;
+    menu.hidden = false;
+    if (fresh) byId('drawer').scrollTop = 0;
+    placeButton(m || {});
+    menu.getBoundingClientRect(); // drawn closed first, so that it animates
+    menu.classList.add('open');
+    byId('menu-button').setAttribute('aria-expanded', 'true');
+    byId('menu-button').setAttribute('aria-label', 'Close menu');
+    byId('pages').setAttribute('aria-hidden', 'true');
+    byId('drawer').focus({ preventScroll: true });
+    post_(pages.home, { type: 'menu', open: true });
+  }
+
+  // now: no animation. fromHistory: Back has already removed the menu's entry.
+  function closeMenu(now, fromHistory) {
+    if (!menuOpen) return;
+    menuOpen = false;
+    drop();
+    var menu = byId('menu');
+    menu.classList.remove('open');
+    byId('menu-button').setAttribute('aria-expanded', 'false');
+    byId('menu-button').setAttribute('aria-label', 'Menu');
+    byId('pages').removeAttribute('aria-hidden');
+    clearTimeout(hideTimer);
+    if (now) menu.hidden = true;
+    else hideTimer = setTimeout(function () { menu.hidden = true; }, 340);
+    if (pages.home) {
+      pages.home.frame.focus({ preventScroll: true });
+      post_(pages.home, { type: 'menu', open: false });
+    }
+    if (!fromHistory && !leaving) {
+      leaving = true;
+      history.back();
+    }
+  }
+
+  // True when the history change was only the menu opening or closing.
+  function menuHistory(event) {
+    if (leaving) {
+      leaving = false;
+      menuEntry = menuOpen;
+      // Opened again before the last close had finished.
+      if (menuOpen) history.pushState({ view: current, owner: owner, menu: true }, '');
+      var next = afterLeaving;
+      afterLeaving = null;
+      if (next) next();
+      return true;
+    }
+    var state = event.state;
+    if (state && state.menu && me && current === 'home' && pages.home && pages.home.ready) {
+      menuEntry = true;
+      openMenu(spot);
+      return true;
+    }
+    var was = menuEntry;
+    menuEntry = false;
+    // Some phones slide the old screen away themselves.
+    closeMenu(event.hasUAVisualTransition === true, true);
+    return was && !!state && state.view === current;
+  }
+
+  // Moves to a page only once the menu's history entry is gone.
+  function leaveMenuThen(act) {
+    closeMenu();
+    if (leaving) afterLeaving = act; else act();
+  }
+
+  // Swiping left: the drawer follows the finger, then closes or springs back.
+  function drop() {
+    drag = null;
+    byId('menu').classList.remove('drag');
+    byId('drawer').style.transform = '';
+    byId('menu-back').style.opacity = '';
+  }
+  byId('menu').addEventListener('pointerdown', function (e) {
+    dragEnded = 0;
+    if (!menuOpen || !e.isPrimary || e.button || byId('menu-button').contains(e.target)) return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, left: 0, speed: 0, lastX: e.clientX, at: e.timeStamp };
+  });
+  byId('menu').addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var across = e.clientX - drag.x;
+    if (!drag.on) {
+      var up = Math.abs(e.clientY - drag.y);
+      if (Math.abs(across) < 8 && up < 8) return;
+      if (across > 0 || up > -across) { drag = null; return; }
+      drag.on = true;
+      drag.x = e.clientX; // from here, so it does not jump
+      across = 0;
+      try { byId('menu').setPointerCapture(e.pointerId); } catch (x) { /* already lifted */ }
+      byId('menu').classList.add('drag');
+    }
+    var wide = byId('drawer').offsetWidth;
+    var time = e.timeStamp - drag.at;
+    if (time > 0) drag.speed = 0.6 * (drag.lastX - e.clientX) / time + 0.4 * drag.speed;
+    drag.lastX = e.clientX;
+    drag.at = e.timeStamp;
+    drag.left = Math.max(0, Math.min(wide, -across));
+    byId('drawer').style.transform = 'translateX(' + -drag.left + 'px)';
+    byId('menu-back').style.opacity = 1 - drag.left / wide;
+  });
+  function letGo(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var was = drag;
+    var rested = e.timeStamp - was.at > 100;
+    if (was.on) dragEnded = Date.now();
+    drop();
+    if (!was.on || e.type === 'pointercancel') return;
+    if (was.left > byId('drawer').offsetWidth * 0.35 || (was.left > 20 && was.speed > 0.4 && !rested)) closeMenu();
+  }
+  byId('menu').addEventListener('pointerup', letGo);
+  byId('menu').addEventListener('pointercancel', letGo);
+  // The end of a swipe is not a tap on whatever was under the finger.
+  byId('menu').addEventListener('click', function (e) {
+    if (Date.now() - dragEnded > 400) return;
+    e.stopPropagation();
+    e.preventDefault();
+  }, true);
+
+  byId('menu-back').addEventListener('click', function () { closeMenu(); });
+  byId('menu-button').addEventListener('click', function () { if (menuOpen) closeMenu(); else openMenu(spot); });
+  addEventListener('keydown', function (e) {
+    if (!menuOpen) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeMenu(); }
+    if (e.key !== 'Tab') return;
+    // Tab stays inside the menu.
+    var stops = Array.prototype.filter.call(byId('menu').querySelectorAll('button'), function (b) { return !b.disabled && b.offsetParent; });
+    var here = stops.indexOf(document.activeElement);
+    var step = e.shiftKey ? -1 : 1;
+    e.preventDefault();
+    stops[here < 0 ? (step < 0 ? stops.length - 1 : 0) : (here + step + stops.length) % stops.length].focus();
+  });
+
+  // Mitchell's phone only: the door leaves it out for anyone else. Never opens
+  // anything but a Google script page.
+  function phonesPage() {
+    var url = me && me.phonesPage;
+    return typeof url === 'string' && /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url) ? url : '';
+  }
+  byId('manage').addEventListener('click', function () {
+    if (phonesPage()) window.open(phonesPage(), '_blank', 'noopener');
+  });
+
+  document.querySelectorAll('#menu [data-kind]').forEach(function (steps) {
+    steps.hidden = steps.getAttribute('data-kind') !== (/iPhone|iPad/.test(navigator.userAgent) ? 'iphone' : 'android');
+  });
+
+  // Home shows a box while reminders are stopped.
+  function tellHome() {
+    if (pages.home && pages.home.ready) post_(pages.home, { type: 'reminders', stopped: window.stageNotify.stopped() });
+  }
+
+  // A reminder was tapped. Only the app's own pages.
+  function openView(view) {
+    if (!me || VIEWS.indexOf(view) < 0) return;
+    leaveMenuThen(function () { if (view !== current) go(view, '', true); });
   }
 
   // ---- Pages ---------------------------------------------------------------
@@ -249,17 +432,22 @@
       page.at = Date.now();
       if (view === 'home' && !opened) opened = (Date.now() - started) / 1000;
       if (view === current) go(view, owner, false);
+      if (view === 'home') tellHome();
       loadRest();
     } else if (m.type === 'call' && typeof m.name === 'string') {
       call(page, m);
-    } else if (m.type === 'touch') {
-      touched = true;
-      if (m.pull === true) lastPull = pullLine(view, m);
-    } else if (m.type === 'menu' && view === 'home') {
-      byId('whose').textContent = me.person + ', ' + me.phone + '. Linked ' + new Date(me.linked).toLocaleDateString('en-AU') + '.';
-      byId('speed').textContent = (opened ? 'Opened in ' + opened.toFixed(1) + ' seconds. ' : '') + 'Version ' + VERSION + '.';
-      byId('pull').textContent = lastPull || (touched ? 'Pull check: taps reach the pages, but no pull was seen.' : 'Pull check: no touches reached the pages.');
-      show('menu', true);
+    } else if (m.type === 'menu' && view === 'home' && current === 'home') {
+      if (menuOpen) closeMenu(); else openMenu(m);
+    } else if (m.type === 'menuAt' && view === 'home') {
+      if (menuOpen) placeButton(m);
+    } else if (m.type === 'turnOn' && view === 'home' && current === 'home' && window.stageNotify.stopped()) {
+      // The phone's own question needs a tap on this page, so the menu asks it.
+      if (window.Notification && Notification.permission === 'granted') {
+        window.stageNotify.turnOn().then(function (on) { if (!on && current === 'home') openMenu(m); });
+      } else {
+        openMenu(m);
+        tellHome();
+      }
     } else if (m.type === 'ubank') {
       openUbank();
     } else if (m.type === 'link') {
@@ -270,15 +458,15 @@
       var to = params.get('view') || 'home';
       // Anything else opens the nearest page.
       if (VIEWS.indexOf(to) < 0) to = to === 'add-order' ? 'orders' : 'home';
-      go(to, String(params.get('owner') || '').slice(0, 40), true);
+      leaveMenuThen(function () { go(to, String(params.get('owner') || '').slice(0, 40), true); });
     }
   });
 
   addEventListener('touchstart', function () {}, { passive: true });
 
   addEventListener('popstate', function (event) {
+    if (menuHistory(event)) return;
     if (!me || !event.state || VIEWS.indexOf(event.state.view) < 0) return;
-    show('menu', false);
     go(event.state.view, event.state.owner || '', false);
   });
 
@@ -287,6 +475,7 @@
     show('ubank', false);
     var page = pages[current];
     if (!page || !page.ready || Date.now() - hiddenAt < 60000) return;
+    window.stageNotify.again();
     VIEWS.forEach(function (v) { if (pages[v]) pages[v].at = 0; });
     page.at = Date.now();
     post_(page, { type: 'wake' });
@@ -317,20 +506,37 @@
     button.disabled = false;
   });
 
-  byId('unlink').addEventListener('click', async function () {
-    if (!window.confirm('Unlink this phone? You will need a new code to use it again.')) return;
+  function askUnlink(on) {
+    byId('unlink-note').textContent = '';
+    show('unlink', !on);
+    show('unlink-ask', on);
+  }
+  byId('unlink').addEventListener('click', function () {
+    askUnlink(true);
+    byId('drawer').scrollTop = byId('drawer').scrollHeight;
+    byId('unlink-no').focus({ preventScroll: true });
+  });
+  byId('unlink-no').addEventListener('click', function () {
+    askUnlink(false);
+    byId('unlink').focus({ preventScroll: true });
+  });
+  byId('unlink-yes').addEventListener('click', async function () {
+    var button = byId('unlink-yes');
+    button.disabled = true;
     try {
-      if (!(await ask({ action: 'unlink' })).ok) return;
+      if (!(await ask({ action: 'unlink' })).ok) throw new Error('refused');
     } catch (e) {
+      byId('unlink-note').textContent = 'Could not unlink. Check your connection and try again.';
       return;
+    } finally {
+      button.disabled = false;
     }
     localStorage.removeItem(KEY);
     localStorage.removeItem(LINKED);
-    me = null;
     linkScreen();
+    me = null;
   });
 
-  byId('close').addEventListener('click', function () { show('menu', false); });
   byId('ubank-close').addEventListener('click', function () { show('ubank', false); });
   byId('retry').addEventListener('click', function () { if (me && current) go(current, owner, false); else open(); });
   byId('denied-again').addEventListener('click', open);
@@ -342,7 +548,12 @@
 
   // Refuses to start inside another site's frame.
   if (window.top !== window.self) return;
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js');
+    navigator.serviceWorker.addEventListener('message', function (event) {
+      if (event.data && event.data.type === 'open') openView(event.data.view);
+    });
+  }
   if (localStorage.getItem(LINKED) === '1') open();
   else linkScreen();
 })();

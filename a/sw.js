@@ -1,7 +1,7 @@
 'use strict';
 importScripts('config.js');
 // Change the number whenever a file below changes.
-var CACHE = 'stagea-6';
+var CACHE = 'stagea-7';
 var FILES = ['./', 'index.html', 'app.css', 'app.js', 'shim.js', 'notify.js', 'config.js', 'frame.html', 'manifest.webmanifest'];
 
 self.addEventListener('install', function (event) {
@@ -32,17 +32,25 @@ self.addEventListener('push', function (event) {
   try { message = event.data.json(); } catch (e) { /* show the plain wording */ }
   event.waitUntil(self.registration.showNotification(message.title || 'Home app trial', {
     body: message.body || 'Open the app to see what changed.',
-    icon: '../icon-192.png'
+    icon: '../icon-192.png',
+    data: { id: message.id, view: message.view }
   }).then(function () {
     if (!message.id) return;
     return fetch(self.DOOR_URL, { method: 'POST', body: JSON.stringify({ action: 'shown', id: message.id }) }).catch(function () {});
   }));
 });
 
+// Tapping opens the page the message is about. app.js checks the name again.
 self.addEventListener('notificationclick', function (event) {
   event.notification.close();
-  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (open) {
+  var about = event.notification.data || {};
+  var view = /^[a-z]+$/.test(String(about.view)) ? about.view : 'home';
+  var opened = self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (open) {
     var mine = open.filter(function (c) { return c.url.indexOf(self.registration.scope) === 0; })[0];
-    return mine ? mine.focus() : self.clients.openWindow('./');
-  }));
+    if (!mine) return self.clients.openWindow('./#' + view);
+    mine.postMessage({ type: 'open', view: view });
+    return mine.focus();
+  });
+  var told = about.id ? fetch(self.DOOR_URL, { method: 'POST', body: JSON.stringify({ action: 'tapped', id: about.id }) }).catch(function () {}) : null;
+  event.waitUntil(Promise.all([opened, told]));
 });
