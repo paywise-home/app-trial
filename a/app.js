@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   // Shown in the menu. Change it with the cache number in sw.js.
-  var VERSION = 14;
+  var VERSION = 15;
   var BASE = 'https://app.invalid/exec';
   var VIEWS = ['home', 'upcoming', 'orders', 'layby', 'bills'];
   var UBANK = {
@@ -231,6 +231,7 @@
       leaving = true;
       history.back();
     }
+    setTimeout(applyUpdate, 800);
   }
 
   // True when the history change was only the menu opening or closing.
@@ -353,6 +354,7 @@
     pullBusy = true;
     water.spin();
     var began = Date.now();
+    freshen();
     window.stageNotifications.refresh().then(function () {
       // Long enough to be seen, even when the answer is quick.
       setTimeout(function () { pullBusy = false; water.away(); }, Math.max(0, 700 - (Date.now() - began)));
@@ -458,6 +460,7 @@
   async function call(page, m) {
     var write = !/^get[A-Za-z]*ForRefresh$/.test(m.name);
     if (write) writing++;
+    else freshen();
     // Refreshing Home also asks how this phone's notifications are going.
     if (m.name === 'getSiteHomeForRefresh') window.stageNotifications.refresh();
     var answer = function (ok, result, error) { post_(page, { type: 'result', id: m.id, ok: ok, result: result, error: error }); };
@@ -494,6 +497,18 @@
   // a pop-up or something half typed. Those wait for the next return.
   var newVersion = false;
   var writing = 0;
+
+  // Every refresh also looks for a new version and tells the door what this
+  // phone runs, so refreshing is the first thing to try when something looks off.
+  var freshAt = 0;
+
+  function freshen() {
+    if (Date.now() - freshAt < 10000) return;
+    freshAt = Date.now();
+    if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then(function (r) { if (r) return r.update(); }).catch(function () {});
+    ask({ action: 'hello', platform: platform(), version: VERSION }).catch(function () {});
+    applyUpdate();
+  }
 
   function applyUpdate() {
     var page = pages[current];
