@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   // Shown in the menu. Change it with the cache number in sw.js.
-  var VERSION = 13;
+  var VERSION = 14;
   var BASE = 'https://app.invalid/exec';
   var VIEWS = ['home', 'upcoming', 'orders', 'layby', 'bills'];
   var UBANK = {
@@ -134,6 +134,9 @@
   // the menu is open an exact copy sits over it, and that copy becomes the X.
   // The menu has its own history entry, so Back closes it.
   var SIZE = 44;
+  // A computer-sized window: the menu drops from the top. The height keeps
+  // phones held sideways on the drawer.
+  var WIDE = matchMedia('(min-width: 800px) and (min-height: 500px)');
   var menuOpen = false;
   var menuEntry = false; // the current history entry is the menu's
   var leaving = false;   // history.back() asked for, not finished yet
@@ -150,8 +153,26 @@
     spot = { x: fits(m.x, 0, area.clientWidth - SIZE, area.clientWidth - SIZE - 25), y: fits(m.y, 14 - SIZE, area.clientHeight - SIZE, 29) };
     byId('menu-button').style.left = spot.x + 'px';
     byId('menu-button').style.top = spot.y + 'px';
+    var menu = byId('menu');
+    var drawer = byId('drawer');
+    if (menu.classList.contains('wide') !== WIDE.matches) {
+      drop();
+      menu.classList.toggle('wide', WIDE.matches);
+    }
+    if (WIDE.matches) {
+      // As wide as the page's cards, its right edge on the top card's.
+      var wide = Math.min(900, area.clientWidth - 48);
+      var left = Math.max(0, Math.min(area.clientWidth - wide, spot.x + SIZE + 13 - wide));
+      drawer.style.width = wide + 'px';
+      drawer.style.left = left + 'px';
+      // The button moves into the panel's heading, however far the page is scrolled.
+      menu.style.setProperty('--button-x', left + wide - 16 - SIZE - spot.x + 'px');
+      menu.style.setProperty('--button-y', 17 - spot.y + 'px');
+      return;
+    }
+    drawer.style.left = '';
     // Never under the button, however narrow the phone.
-    byId('drawer').style.width = Math.max(220, Math.min(320, spot.x - 14)) + 'px';
+    drawer.style.width = Math.max(220, Math.min(320, spot.x - 14)) + 'px';
   }
 
   function fillMenu() {
@@ -244,6 +265,7 @@
   }
 
   // Swiping left: the drawer follows the finger, then closes or springs back.
+  // Not for the panel from the top.
   function drop() {
     drag = null;
     byId('menu').classList.remove('drag');
@@ -252,7 +274,7 @@
   }
   byId('menu').addEventListener('pointerdown', function (e) {
     dragEnded = 0;
-    if (!menuOpen || !e.isPrimary || e.button || byId('menu-button').contains(e.target)) return;
+    if (!menuOpen || WIDE.matches || !e.isPrimary || e.button || byId('menu-button').contains(e.target)) return;
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, left: 0, speed: 0, lastX: e.clientX, at: e.timeStamp };
   });
   byId('menu').addEventListener('pointermove', function (e) {
@@ -320,7 +342,7 @@
     if (e.touches.length !== 1 || byId('drawer').scrollTop >= 1 || Math.abs(t.clientX - pullFrom.x) > Math.max(down, 20)) return endPull();
     if (down > 0 && e.cancelable) e.preventDefault();
     pulled = down;
-    water.at(byId('drawer').offsetWidth / 2);
+    water.at(byId('drawer').offsetLeft + byId('drawer').offsetWidth / 2);
     water.pull(down);
     water.ready(down > FAR);
   }, { passive: false });

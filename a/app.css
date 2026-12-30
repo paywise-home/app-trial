@@ -15,7 +15,8 @@ button, #ubank-link { display: block; width: 100%; box-sizing: border-box; font:
 .sheet { position: fixed; inset: 0; background: rgba(20, 22, 58, .5); z-index: 10; display: flex; align-items: flex-end; justify-content: center; }
 .panel { background: #fff; width: 100%; max-width: 460px; max-height: 90%; overflow: auto; border-radius: 18px 18px 0 0; padding: 12px 20px calc(20px + env(safe-area-inset-bottom)); }
 
-/* The menu: a drawer from the left. app.js sets its width and places the button. */
+/* The menu: a drawer from the left. app.js sets its width and places the button.
+   In a computer-sized window it is a panel from the top: see the end. */
 #menu{position:fixed;inset:0;z-index:10;overflow:hidden}
 #menu-back{position:absolute;inset:0;background:rgba(20,22,58,.55);opacity:0;transition:opacity .3s ease;touch-action:none}
 #drawer{position:absolute;top:0;bottom:0;left:0;width:272px;box-sizing:border-box;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-user-select:none;user-select:none;outline:none;background:#F3F4FA;color:#14163A;border-radius:0 24px 24px 0;box-shadow:0 0 40px rgba(20,22,58,.35);padding-bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(calc(-100% - 40px));transition:transform .32s cubic-bezier(.4,0,.6,1)}
@@ -87,3 +88,30 @@ button, #ubank-link { display: block; width: 100%; box-sizing: border-box; font:
 @media (prefers-reduced-motion:reduce){#drawer .switch i,#drawer .switch i::after{transition:none}}
 #unlink-note:empty{display:none}
 #menu button:focus-visible{outline:3px solid #5B8DFF;outline-offset:2px}
+
+/* The panel from the top. app.js adds "wide" and sets where it and the button go. */
+#menu.wide #menu-spot{z-index:2}
+#menu.wide #drawer{bottom:auto;max-height:calc(100% - 72px);display:grid;grid-template-columns:1.5fr 1fr;grid-template-rows:auto auto 1fr auto;column-gap:12px;padding-bottom:0;border-radius:0 0 28px 28px;scrollbar-width:none;transform:translateY(calc(-100% - 40px))}
+#menu.wide #drawer section{margin:12px 0 0;transform:translateY(-22px)}
+#menu.wide.open #drawer,#menu.wide.open #drawer section{transform:none}
+/* The page's own button is hidden 120ms after opening, so this one waits for it. */
+#menu.wide #menu-button{transition:transform .32s cubic-bezier(.4,0,.6,1)}
+#menu.wide.open #menu-button{transform:translate(var(--button-x),var(--button-y));transition:transform .3s cubic-bezier(.2,.85,.25,1) .12s}
+#menu.wide .top{grid-column:1/-1;position:sticky;top:0;z-index:1}
+#menu.wide #drawer .box{padding:16px}
+#menu.wide #drawer section:nth-of-type(1){grid-area:2/1/4/2;margin-left:16px}
+#menu.wide #drawer section:nth-of-type(2){grid-area:2/2;margin-right:16px}
+#menu.wide #drawer section:nth-of-type(2):has(+[hidden]){grid-row:2/4}
+#menu.wide #drawer #manage-area{grid-area:3/2;margin-right:16px}
+/* The switches, or the steps to unblock, go beside the status. */
+#menu.wide #drawer section:nth-of-type(1):has(>.rows:not([hidden]),>.steps:not([hidden])){display:grid;grid-template-columns:1fr 1.25fr;grid-template-rows:auto auto auto 1fr;column-gap:22px}
+#menu.wide section:nth-of-type(1)>*{grid-column:1}
+#menu.wide #drawer .rows,#menu.wide #drawer .steps{grid-area:1/2/5/3;margin:0;align-self:center}
+#menu.wide #drawer #notify-test{margin-top:10px}
+#menu.wide #drawer .end{grid-area:4/1/5/3;display:flex;align-items:center;justify-content:space-between;gap:16px;margin:16px 16px 0;padding:8px 0 12px}
+#menu.wide #drawer #unlink{width:auto}
+#menu.wide #drawer .tech{margin:0 12px 0 0}
+#menu.wide #unlink-ask{flex:1;display:grid;grid-template-columns:1fr 1fr;column-gap:10px}
+#menu.wide #unlink-ask strong,#menu.wide #unlink-ask p{grid-column:1/-1}
+#menu.wide #drawer #unlink-yes{margin-top:0}
+@media (prefers-reduced-motion:reduce){#menu.wide #drawer,#menu.wide #drawer section{transform:none}#menu.wide #menu-button,#menu.wide.open #menu-button{transition:none}}
