@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   // Shown in the menu. Change it with the cache number in sw.js.
-  var VERSION = 11;
+  var VERSION = 12;
   var BASE = 'https://app.invalid/exec';
   var VIEWS = ['home', 'upcoming', 'orders', 'layby', 'bills'];
   var UBANK = {
@@ -430,6 +430,7 @@
 
   async function call(page, m) {
     var write = !/^get[A-Za-z]*ForRefresh$/.test(m.name);
+    if (write) writing++;
     // Refreshing Home also asks how this phone's notifications are going.
     if (m.name === 'getSiteHomeForRefresh') window.stageNotifications.refresh();
     var answer = function (ok, result, error) { post_(page, { type: 'result', id: m.id, ok: ok, result: result, error: error }); };
@@ -445,17 +446,38 @@
       if (reply.ok && reply.failed) answer(false, null, reply.failed);
       else if (reply.ok) answer(true, reply.result);
       else if ((await ask({ action: 'hello' })).ok) answer(false, null, 'That could not be done.');
-      else return denied();
+      else { if (write) writing--; return denied(); }
     } catch (e) {
       answer(false, null, write ? 'No answer. It may have saved. Check before trying again.' : 'No answer. Check your connection.');
     }
     if (!write) return;
+    writing--;
     VIEWS.forEach(function (v) {
       var other = pages[v];
       if (!other || !other.ready) return;
       if (other !== page) post_(other, { type: 'saved' });
       other.at = Date.now();
     });
+  }
+
+  // ---- A new version -------------------------------------------------------
+
+  // The app opens from its saved copy, so a new version arrives just after. It
+  // then restarts itself on the same page, but never over a save, an open menu,
+  // a pop-up or something half typed. Those wait for the next return.
+  var newVersion = false;
+  var writing = 0;
+
+  function applyUpdate() {
+    var page = pages[current];
+    if (newVersion && me && !menuOpen && !writing && page && page.ready) post_(page, { type: 'idle?' });
+  }
+
+  function restart() {
+    if (!newVersion || menuOpen || writing) return;
+    newVersion = false;
+    history.replaceState(history.state, '', location.pathname + location.search + (current === 'home' ? '' : '#' + current));
+    location.reload();
   }
 
   function openUbank() {
@@ -482,6 +504,9 @@
       if (view === current) go(view, owner, false);
       if (view === 'home') tellHome();
       loadRest();
+      if (view === current) applyUpdate();
+    } else if (m.type === 'idle' && view === current) {
+      if (m.idle === true) restart();
     } else if (m.type === 'call' && typeof m.name === 'string') {
       call(page, m);
     } else if (m.type === 'menu' && view === 'home' && current === 'home') {
@@ -521,6 +546,9 @@
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { hiddenAt = Date.now(); return; }
     show('ubank', false);
+    // Android often only wakes the app, so ask for a new version here too.
+    if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then(function (r) { if (r) return r.update(); }).catch(function () {});
+    applyUpdate();
     var page = pages[current];
     if (!page || !page.ready) return;
     // Every time, however short the trip away: a switch may have been changed
@@ -600,7 +628,13 @@
   // Refuses to start inside another site's frame.
   if (window.top !== window.self) return;
   if ('serviceWorker' in navigator) {
+    // The very first install is not a new version.
+    var had = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js');
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (had) { newVersion = true; applyUpdate(); }
+      had = true;
+    });
     navigator.serviceWorker.addEventListener('message', function (event) {
       if (event.data && event.data.type === 'open') openView(event.data.view);
     });

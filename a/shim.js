@@ -46,6 +46,9 @@ function pageShim() {
       else window.siteRefresh();
     } else if (m.type === 'wake') {
       if (typeof window.siteRefresh === 'function' && idle()) window.siteRefresh();
+    } else if (m.type === 'idle?') {
+      // Nothing open and nothing being typed, so the app may restart.
+      send({ type: 'idle', idle: idle() });
     } else if (m.type === 'menu') {
       menuOpen = m.open === true;
       menuMoved();
