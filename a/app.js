@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   // Shown in the menu. Change it with the cache number in sw.js.
-  var VERSION = 10;
+  var VERSION = 11;
   var BASE = 'https://app.invalid/exec';
   var VIEWS = ['home', 'upcoming', 'orders', 'layby', 'bills'];
   var UBANK = {
@@ -179,6 +179,8 @@
     byId('pages').setAttribute('aria-hidden', 'true');
     byId('drawer').focus({ preventScroll: true });
     post_(pages.home, { type: 'menu', open: true });
+    // What the menu shows is asked for again as it opens.
+    window.stageNotifications.again();
   }
 
   // now: no animation. fromHistory: Back has already removed the menu's entry.
@@ -520,8 +522,11 @@
     if (document.hidden) { hiddenAt = Date.now(); return; }
     show('ubank', false);
     var page = pages[current];
-    if (!page || !page.ready || Date.now() - hiddenAt < 60000) return;
+    if (!page || !page.ready) return;
+    // Every time, however short the trip away: a switch may have been changed
+    // on the admin page. The pages' own figures can wait a minute.
     window.stageNotifications.again();
+    if (Date.now() - hiddenAt < 60000) return;
     VIEWS.forEach(function (v) { if (pages[v]) pages[v].at = 0; });
     page.at = Date.now();
     post_(page, { type: 'wake' });
