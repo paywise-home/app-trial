@@ -1,4 +1,4 @@
-// Reminders in the menu: turning them on, keeping the sign-up current, the
+// Notifications in the menu: turning them on, keeping the sign-up current, the
 // switch for each type, and asking for a test.
 (function () {
   'use strict';
@@ -32,10 +32,10 @@
   function showChecking() {
     document.querySelectorAll('#notify-status .status').forEach(function (el) { el.hidden = el.getAttribute('data-when') !== 'checking'; });
   }
-  function take(reminders) {
-    if (!reminders) return;
-    status = reminders.status;
-    TYPES.forEach(function (t) { types[t] = !!(reminders.types && reminders.types[t] === true); });
+  function take(notifications) {
+    if (!notifications) return;
+    status = notifications.status;
+    TYPES.forEach(function (t) { types[t] = !!(notifications.types && notifications.types[t] === true); });
   }
   function drawStatus() {
     draw(status === 'Off' ? 'off' : status === 'Stopped' ? 'stopped' : status === 'Not confirmed' ? 'unconfirmed' : 'on');
@@ -48,7 +48,7 @@
   async function register(subscription, turnOn) {
     var reply = await send({ action: 'subscribe', subscription: subscription.toJSON(), turnOn: turnOn });
     if (!reply.ok || reply.busy) throw new Error('refused');
-    take(reply.reminders);
+    take(reply.notifications);
   }
 
   // Each time the app opens or comes back: check the sign-up and renew it.
@@ -87,7 +87,7 @@
     }
   }
 
-  // True when reminders are on. Asked first, straight from the tap, as the
+  // True when notifications are on. Asked first, straight from the tap, as the
   // iPhone requires.
   async function turnOn() {
     if (!supported()) return false;
@@ -139,9 +139,9 @@
     try {
       while (wanted) {
         var sending = wanted;
-        var reply = await send({ action: 'reminders', types: sending });
+        var reply = await send({ action: 'notifications', types: sending });
         if (!reply.ok || reply.busy) throw new Error('refused');
-        take(reply.reminders);
+        take(reply.notifications);
         if (wanted === sending) wanted = null;
       }
       drawStatus();
@@ -176,8 +176,8 @@
     if (!document.hidden && send && supported() && Notification.permission !== permission) check();
   });
 
-  window.stageNotify = {
-    load: function (sender, reminders, onChange) { send = sender; changed = onChange; status = ''; types = {}; wanted = null; take(reminders); check(); },
+  window.stageNotifications = {
+    load: function (sender, notifications, onChange) { send = sender; changed = onChange; status = ''; types = {}; wanted = null; take(notifications); check(); },
     again: function () { if (send && !byId('notify-on').disabled && !byId('notify-test').disabled) check(true); },
     refresh: function () {
       if (!send || byId('notify-on').disabled || byId('notify-test').disabled) return Promise.resolve();

@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   // Shown in the menu. Change it with the cache number in sw.js.
-  var VERSION = 9;
+  var VERSION = 10;
   var BASE = 'https://app.invalid/exec';
   var VIEWS = ['home', 'upcoming', 'orders', 'layby', 'bills'];
   var UBANK = {
@@ -106,10 +106,10 @@
     // The key is kept: a busy door gives the same answer.
     if (!reply.ok) return denied();
     me = reply;
-    window.stageNotify.load(ask, reply.reminders, tellHome);
+    window.stageNotifications.load(ask, reply.notifications, tellHome);
     if (typeof reply.home === 'string') load('home', reply.home);
     delete me.home;
-    // Opened from a reminder: its page, with Home behind it for Back.
+    // Opened from a notification: its page, with Home behind it for Back.
     var first = location.hash.slice(1);
     history.replaceState({ view: 'home', owner: '' }, '', location.pathname + location.search);
     go('home', '', false);
@@ -288,7 +288,7 @@
     e.preventDefault();
   }, true);
 
-  // Pull down at the top of the open menu: ask again how reminders are going.
+  // Pull down at the top of the open menu: ask again how notifications are going.
   // The same drop, and the same length of pull, as on the pages.
   var FAR = 170;
   var water = window.makeDrop();
@@ -324,7 +324,7 @@
     pullBusy = true;
     water.spin();
     var began = Date.now();
-    window.stageNotify.refresh().then(function () {
+    window.stageNotifications.refresh().then(function () {
       // Long enough to be seen, even when the answer is quick.
       setTimeout(function () { pullBusy = false; water.away(); }, Math.max(0, 700 - (Date.now() - began)));
     });
@@ -359,12 +359,12 @@
     steps.hidden = steps.getAttribute('data-kind') !== (/iPhone|iPad/.test(navigator.userAgent) ? 'iphone' : 'android');
   });
 
-  // Home shows a box while reminders are stopped.
+  // Home shows a box while notifications are stopped.
   function tellHome() {
-    if (pages.home && pages.home.ready) post_(pages.home, { type: 'reminders', stopped: window.stageNotify.stopped() });
+    if (pages.home && pages.home.ready) post_(pages.home, { type: 'notifications', stopped: window.stageNotifications.stopped() });
   }
 
-  // A reminder was tapped. Only the app's own pages.
+  // A notification was tapped. Only the app's own pages.
   function openView(view) {
     if (!me || VIEWS.indexOf(view) < 0) return;
     leaveMenuThen(function () { if (view !== current) go(view, '', true); });
@@ -428,8 +428,8 @@
 
   async function call(page, m) {
     var write = !/^get[A-Za-z]*ForRefresh$/.test(m.name);
-    // Refreshing Home also asks how this phone's reminders are going.
-    if (m.name === 'getSiteHomeForRefresh') window.stageNotify.refresh();
+    // Refreshing Home also asks how this phone's notifications are going.
+    if (m.name === 'getSiteHomeForRefresh') window.stageNotifications.refresh();
     var answer = function (ok, result, error) { post_(page, { type: 'result', id: m.id, ok: ok, result: result, error: error }); };
     var request = null;
     try {
@@ -486,10 +486,10 @@
       if (menuOpen) closeMenu(); else openMenu(m);
     } else if (m.type === 'menuAt' && view === 'home') {
       if (menuOpen) placeButton(m);
-    } else if (m.type === 'turnOn' && view === 'home' && current === 'home' && window.stageNotify.stopped()) {
+    } else if (m.type === 'turnOn' && view === 'home' && current === 'home' && window.stageNotifications.stopped()) {
       // The phone's own question needs a tap on this page, so the menu asks it.
       if (window.Notification && Notification.permission === 'granted') {
-        window.stageNotify.turnOn().then(function (on) { if (!on && current === 'home') openMenu(m); });
+        window.stageNotifications.turnOn().then(function (on) { if (!on && current === 'home') openMenu(m); });
       } else {
         openMenu(m);
         tellHome();
@@ -521,7 +521,7 @@
     show('ubank', false);
     var page = pages[current];
     if (!page || !page.ready || Date.now() - hiddenAt < 60000) return;
-    window.stageNotify.again();
+    window.stageNotifications.again();
     VIEWS.forEach(function (v) { if (pages[v]) pages[v].at = 0; });
     page.at = Date.now();
     post_(page, { type: 'wake' });

@@ -49,7 +49,7 @@ function pageShim() {
     } else if (m.type === 'menu') {
       menuOpen = m.open === true;
       menuMoved();
-    } else if (m.type === 'reminders') {
+    } else if (m.type === 'notifications') {
       showStopped(m.stopped === true);
     } else if (m.type === 'show') {
       if (typeof window.siteShow === 'function') window.siteShow(String(m.owner || ''));
