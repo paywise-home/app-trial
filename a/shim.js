@@ -195,7 +195,7 @@ function pageShim() {
 
       var box = document.createElement('section');
       box.hidden = true;
-      box.innerHTML = '<div role="status"><strong style="display:block;font-size:17px">Reminders have stopped</strong>This phone is no longer getting them.</div>' +
+      box.innerHTML = '<div role="status"><strong style="display:block;font-size:17px">Notifications have stopped</strong>This phone is no longer getting them.</div>' +
         '<button type="button" style="width:100%;min-height:48px;margin-top:12px;border:0;border-radius:12px;background:#2B2A78;color:#fff;font:inherit;font-weight:600">Turn back on</button>';
       var turnOn = box.querySelector('button');
       turnOn.onclick = function () {

@@ -7,6 +7,8 @@
   var publicKey;
   var status = '';     // the door's word for this phone
   var types = {};
+  var wanted = null;   // switches tapped and not yet saved
+  var saving = false;
   var state = 'checking';
   var permission = '';
   var turn = 0;        // only the newest check may draw
@@ -23,8 +25,12 @@
     document.querySelectorAll('#menu [data-when]').forEach(function (el) {
       el.hidden = el.getAttribute('data-when').split(' ').indexOf(state) < 0;
     });
-    switches().forEach(function (s) { s.setAttribute('aria-checked', String(types[s.getAttribute('data-type')] === true)); });
+    switches().forEach(function (s) { s.setAttribute('aria-checked', String((wanted || types)[s.getAttribute('data-type')] === true)); });
     changed(state === 'stopped');
+  }
+  // Only the status card says so; the switches and buttons stay put.
+  function showChecking() {
+    document.querySelectorAll('#notify-status .status').forEach(function (el) { el.hidden = el.getAttribute('data-when') !== 'checking'; });
   }
   function take(reminders) {
     if (!reminders) return;
@@ -53,6 +59,7 @@
     var show = function (next) { if (mine === turn) { if (next) draw(next); else drawStatus(); } };
     if (!quiet) show('checking');
     if (!quiet || fresh) note('');
+    if (fresh) showChecking();
     if (!supported()) return show('none');
     permission = Notification.permission;
     try {
@@ -73,7 +80,10 @@
       show(status === 'Off' || !status ? 'off' : 'stopped');
     } catch (e) {
       if (!quiet) show('unknown');
-      else if (fresh && mine === turn) note('Could not check. Pull down to try again.');
+      else if (mine === turn) {
+        draw(state);
+        if (fresh) note('Could not check. Pull down to try again.');
+      }
     }
   }
 
@@ -111,25 +121,37 @@
     }
   }
 
-  async function flip(button) {
+  // The switch moves at once and the saving happens behind it. Taps made while
+  // one save is on its way go together in the next.
+  function flip(button) {
     var name = button.getAttribute('data-type');
     var want = {};
-    TYPES.forEach(function (t) { want[t] = types[t] === true; });
+    TYPES.forEach(function (t) { want[t] = (wanted || types)[t] === true; });
     want[name] = !want[name];
+    wanted = want;
     note('');
     button.setAttribute('aria-checked', String(want[name]));
-    switches().forEach(function (s) { s.disabled = true; });
+    if (!saving) save();
+  }
+
+  async function save() {
+    saving = true;
     try {
-      var reply = await send({ action: 'reminders', types: want });
-      if (!reply.ok || reply.busy) throw new Error('refused');
-      take(reply.reminders);
+      while (wanted) {
+        var sending = wanted;
+        var reply = await send({ action: 'reminders', types: sending });
+        if (!reply.ok || reply.busy) throw new Error('refused');
+        take(reply.reminders);
+        if (wanted === sending) wanted = null;
+      }
       drawStatus();
       if (state === 'off') byId('drawer').focus({ preventScroll: true });
     } catch (e) {
-      button.setAttribute('aria-checked', String(types[name] === true));
+      wanted = null;
+      draw(state);
       note('Not saved. Check your connection and try again.');
     }
-    switches().forEach(function (s) { s.disabled = false; });
+    saving = false;
   }
 
   async function test() {
@@ -155,7 +177,7 @@
   });
 
   window.stageNotify = {
-    load: function (sender, reminders, onChange) { send = sender; changed = onChange; status = ''; types = {}; take(reminders); check(); },
+    load: function (sender, reminders, onChange) { send = sender; changed = onChange; status = ''; types = {}; wanted = null; take(reminders); check(); },
     again: function () { if (send && !byId('notify-on').disabled && !byId('notify-test').disabled) check(true); },
     refresh: function () {
       if (!send || byId('notify-on').disabled || byId('notify-test').disabled) return Promise.resolve();

@@ -1,7 +1,7 @@
 'use strict';
 importScripts('config.js');
 // Change the number whenever a file below changes.
-var CACHE = 'stagea-8';
+var CACHE = 'stagea-9';
 var FILES = ['./', 'index.html', 'app.css', 'app.js', 'shim.js', 'notify.js', 'config.js', 'frame.html', 'manifest.webmanifest', 'badge.png'];
 
 self.addEventListener('install', function (event) {
