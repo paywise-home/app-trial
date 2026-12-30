@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   // Shown in the menu. Change it with the cache number in sw.js.
-  var VERSION = 12;
+  var VERSION = 13;
   var BASE = 'https://app.invalid/exec';
   var VIEWS = ['home', 'upcoming', 'orders', 'layby', 'bills'];
   var UBANK = {
@@ -38,6 +38,11 @@
   function ask(body) {
     body.key = localStorage.getItem(KEY);
     return post(body);
+  }
+
+  function platform() {
+    var ua = navigator.userAgent;
+    return /iPhone|iPad/.test(ua) ? 'iphone' : /Android/.test(ua) ? 'android' : '';
   }
 
   function newKey() {
@@ -99,7 +104,7 @@
     waiting(true);
     var reply;
     try {
-      reply = await ask({ action: 'hello', home: true });
+      reply = await ask({ action: 'hello', home: true, platform: platform(), version: VERSION });
     } catch (e) {
       return waiting(true, true);
     }
@@ -570,7 +575,7 @@
     var key = localStorage.getItem(KEY) || newKey();
     localStorage.setItem(KEY, key);
     try {
-      var reply = await ask({ action: 'link', code: byId('code').value, phone: byId('name').value });
+      var reply = await ask({ action: 'link', code: byId('code').value, phone: byId('name').value, platform: platform() });
       if (!reply.ok) {
         state.textContent = 'Refused. Get a new code and try again.';
       } else {
