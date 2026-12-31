@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   // Shown in the menu. Change it with the cache number in sw.js.
-  var VERSION = 15;
+  var VERSION = 16;
   var BASE = 'https://app.invalid/exec';
   var VIEWS = ['home', 'upcoming', 'orders', 'layby', 'bills'];
   var UBANK = {

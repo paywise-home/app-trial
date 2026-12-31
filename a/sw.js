@@ -1,7 +1,7 @@
 'use strict';
 importScripts('config.js');
 // Change the number whenever a file below changes.
-var CACHE = 'stagea-15';
+var CACHE = 'stagea-16';
 var FILES = ['./', 'index.html', 'app.css', 'app.js', 'shim.js', 'notifications.js', 'config.js', 'frame.html', 'manifest.webmanifest', 'badge.png'];
 
 self.addEventListener('install', function (event) {
@@ -26,20 +26,24 @@ self.addEventListener('fetch', function (event) {
   }));
 });
 
-// Shows the message first, then reports that it was shown.
+// Reports that the message arrived while showing it, then that it was shown.
 self.addEventListener('push', function (event) {
   var message = {};
   try { message = event.data.json(); } catch (e) { /* show the plain wording */ }
-  event.waitUntil(self.registration.showNotification(message.title || 'Home app trial', {
+  var report = function (action) {
+    if (!message.id) return;
+    return fetch(self.DOOR_URL, { method: 'POST', body: JSON.stringify({ action: action, id: message.id }) }).catch(function () {});
+  };
+  // Not waited for before showing: a slow door must never hold a message back.
+  var arrived = report('arrived');
+  var shown = self.registration.showNotification(message.title || 'Home app trial', {
     body: message.body || 'Open the app to see what changed.',
     icon: '../icon-192.png',
     // The small mark in Android's status bar: white on clear.
     badge: 'badge.png',
     data: { id: message.id, view: message.view }
-  }).then(function () {
-    if (!message.id) return;
-    return fetch(self.DOOR_URL, { method: 'POST', body: JSON.stringify({ action: 'shown', id: message.id }) }).catch(function () {});
-  }));
+  }).then(function () { return report('shown'); });
+  event.waitUntil(Promise.all([arrived, shown]));
 });
 
 // Tapping opens the page the message is about. app.js checks the name again.
