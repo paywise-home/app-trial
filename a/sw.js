@@ -1,7 +1,7 @@
 'use strict';
 importScripts('config.js');
 // Change the number whenever a file below changes.
-var CACHE = 'stagea-16';
+var CACHE = 'stagea-17';
 var FILES = ['./', 'index.html', 'app.css', 'app.js', 'shim.js', 'notifications.js', 'config.js', 'frame.html', 'manifest.webmanifest', 'badge.png'];
 
 self.addEventListener('install', function (event) {
@@ -41,6 +41,8 @@ self.addEventListener('push', function (event) {
     icon: '../icon-192.png',
     // The small mark in Android's status bar: white on clear.
     badge: 'badge.png',
+    // A repeat of the same message replaces it without another buzz.
+    tag: message.id || '',
     data: { id: message.id, view: message.view }
   }).then(function () { return report('shown'); });
   event.waitUntil(Promise.all([arrived, shown]));
