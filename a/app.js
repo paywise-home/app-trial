@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   // Shown in the menu. Change it with the cache number in sw.js.
-  var VERSION = 17;
+  var VERSION = 18;
   var BASE = 'https://app.invalid/exec';
   var VIEWS = ['home', 'upcoming', 'orders', 'layby', 'bills'];
   var UBANK = {
@@ -112,13 +112,16 @@
     if (!reply.ok) return denied();
     me = reply;
     window.stageNotifications.load(ask, reply.notifications, tellHome);
+    window.stageMessages.load(ask, reply.messages, tellHome, openView);
+    delete me.messages;
     if (typeof reply.home === 'string') load('home', reply.home);
     delete me.home;
     // Opened from a notification: its page, with Home behind it for Back.
-    var first = location.hash.slice(1);
+    var first = location.hash.slice(1).split('/');
     history.replaceState({ view: 'home', owner: '' }, '', location.pathname + location.search);
     go('home', '', false);
-    openView(first);
+    openView(first[0]);
+    if (first[1]) window.stageMessages.opened(first[1]);
   }
 
   function waiting(on, failed) {
@@ -141,6 +144,10 @@
   var menuEntry = false; // the current history entry is the menu's
   var leaving = false;   // history.back() asked for, not finished yet
   var afterLeaving = null;
+  // The notification list fills the menu and has a history entry of its own on
+  // top of the menu's, so Back goes to the menu first.
+  var newsEntry = false;
+  var newsLeaving = false; // going back from the list, not finished yet
   var hideTimer = 0;
   var spot = null;
   var drag = null;
@@ -193,6 +200,7 @@
       history.pushState({ view: current, owner: owner, menu: true }, '');
     }
     var menu = byId('menu');
+    showNews(false);
     fillMenu();
     var fresh = menu.hidden;
     menu.hidden = false;
@@ -207,7 +215,41 @@
     post_(pages.home, { type: 'menu', open: true });
     // What the menu shows is asked for again as it opens.
     window.stageNotifications.again();
+    window.stageMessages.refresh();
   }
+
+  function showNews(on) {
+    byId('drawer').classList.toggle('news', on);
+    byId('menu-title').textContent = on ? 'Notifications' : 'Menu';
+    byId('drawer').scrollTop = 0;
+    byId('news').scrollTop = 0;
+    if (on) window.stageMessages.open();
+  }
+
+  function openNews() {
+    if (!menuOpen || newsEntry || leaving || newsLeaving) return;
+    newsEntry = true;
+    history.pushState({ view: current, owner: owner, menu: true, news: true }, '');
+    showNews(true);
+    byId('news-back').focus({ preventScroll: true });
+  }
+
+  function closeNews() {
+    if (!menuOpen || !newsEntry || leaving || newsLeaving) return;
+    newsLeaving = true;
+    backToMenu();
+    history.back();
+  }
+
+  function backToMenu() {
+    var off = !byId('news-off').hidden;
+    showNews(false);
+    var next = off && !byId('notify-on').hidden ? byId('notify-on') : byId('menu-bell');
+    next.focus({ preventScroll: true });
+  }
+  byId('menu-bell').addEventListener('click', openNews);
+  byId('news-back').addEventListener('click', closeNews);
+  byId('news-on').addEventListener('click', closeNews);
 
   // now: no animation. fromHistory: Back has already removed the menu's entry.
   function closeMenu(now, fromHistory) {
@@ -229,15 +271,21 @@
     }
     if (!fromHistory && !leaving) {
       leaving = true;
-      history.back();
+      // Still going back from the list: menuHistory takes the last step.
+      if (!newsLeaving) history.go(newsEntry ? -2 : -1);
     }
     setTimeout(applyUpdate, 800);
   }
 
   // True when the history change was only the menu opening or closing.
   function menuHistory(event) {
+    if (newsLeaving) {
+      newsLeaving = newsEntry = false;
+      if (leaving) history.back();
+      return true;
+    }
     if (leaving) {
-      leaving = false;
+      leaving = newsEntry = false;
       menuEntry = menuOpen;
       // Opened again before the last close had finished.
       if (menuOpen) history.pushState({ view: current, owner: owner, menu: true }, '');
@@ -249,11 +297,14 @@
     var state = event.state;
     if (state && state.menu && me && current === 'home' && pages.home && pages.home.ready) {
       menuEntry = true;
-      openMenu(spot);
+      if (menuOpen && newsEntry && !state.news) backToMenu();
+      else openMenu(spot);
+      newsEntry = state.news === true;
+      if (newsEntry) showNews(true);
       return true;
     }
     var was = menuEntry;
-    menuEntry = false;
+    menuEntry = newsEntry = false;
     // Some phones slide the old screen away themselves.
     closeMenu(event.hasUAVisualTransition === true, true);
     return was && !!state && state.view === current;
@@ -276,6 +327,8 @@
   byId('menu').addEventListener('pointerdown', function (e) {
     dragEnded = 0;
     if (!menuOpen || WIDE.matches || !e.isPrimary || e.button || byId('menu-button').contains(e.target)) return;
+    // A notification has a swipe of its own.
+    if (e.target.closest('.news-row')) return;
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, left: 0, speed: 0, lastX: e.clientX, at: e.timeStamp };
   });
   byId('menu').addEventListener('pointermove', function (e) {
@@ -326,6 +379,9 @@
   var pulled = 0;
   var pullBusy = false;
 
+  // On a computer the list scrolls by itself, inside the menu.
+  function scrolled() { return Math.max(byId('drawer').scrollTop, byId('news').scrollTop); }
+
   function endPull() {
     pullFrom = null;
     if (!pullBusy) water.away();
@@ -333,14 +389,14 @@
   byId('drawer').addEventListener('touchstart', function (e) {
     var t = e.touches[0];
     pulled = 0;
-    pullFrom = menuOpen && !pullBusy && e.touches.length === 1 && byId('drawer').scrollTop < 1 ? { x: t.clientX, y: t.clientY } : null;
+    pullFrom = menuOpen && !pullBusy && e.touches.length === 1 && scrolled() < 1 ? { x: t.clientX, y: t.clientY } : null;
   }, { passive: true });
   byId('drawer').addEventListener('touchmove', function (e) {
     if (!pullFrom) return;
     var t = e.touches[0];
     var down = t.clientY - pullFrom.y;
     // Sideways is the swipe that closes; back up is scrolling.
-    if (e.touches.length !== 1 || byId('drawer').scrollTop >= 1 || Math.abs(t.clientX - pullFrom.x) > Math.max(down, 20)) return endPull();
+    if (e.touches.length !== 1 || scrolled() >= 1 || Math.abs(t.clientX - pullFrom.x) > Math.max(down, 20)) return endPull();
     if (down > 0 && e.cancelable) e.preventDefault();
     pulled = down;
     water.at(byId('drawer').offsetLeft + byId('drawer').offsetWidth / 2);
@@ -355,7 +411,7 @@
     water.spin();
     var began = Date.now();
     freshen();
-    window.stageNotifications.refresh().then(function () {
+    Promise.all([window.stageNotifications.refresh(), window.stageMessages.refresh(true)]).then(function () {
       // Long enough to be seen, even when the answer is quick.
       setTimeout(function () { pullBusy = false; water.away(); }, Math.max(0, 700 - (Date.now() - began)));
     });
@@ -366,10 +422,10 @@
   byId('menu-button').addEventListener('click', function () { if (menuOpen) closeMenu(); else openMenu(spot); });
   addEventListener('keydown', function (e) {
     if (!menuOpen) return;
-    if (e.key === 'Escape') { e.preventDefault(); closeMenu(); }
+    if (e.key === 'Escape') { e.preventDefault(); if (newsEntry) closeNews(); else closeMenu(); }
     if (e.key !== 'Tab') return;
     // Tab stays inside the menu.
-    var stops = Array.prototype.filter.call(byId('menu').querySelectorAll('button'), function (b) { return !b.disabled && b.offsetParent; });
+    var stops = Array.prototype.filter.call(byId('menu').querySelectorAll('button'), function (b) { return !b.disabled && b.offsetParent && getComputedStyle(b).visibility !== 'hidden'; });
     var here = stops.indexOf(document.activeElement);
     var step = e.shiftKey ? -1 : 1;
     e.preventDefault();
@@ -390,9 +446,9 @@
     steps.hidden = steps.getAttribute('data-kind') !== (/iPhone|iPad/.test(navigator.userAgent) ? 'iphone' : 'android');
   });
 
-  // Home shows a box while notifications are stopped.
+  // Home shows a box while notifications are stopped, and counts the unread ones.
   function tellHome() {
-    if (pages.home && pages.home.ready) post_(pages.home, { type: 'notifications', stopped: window.stageNotifications.stopped() });
+    if (pages.home && pages.home.ready) post_(pages.home, { type: 'notifications', stopped: window.stageNotifications.stopped(), unread: window.stageMessages.unread() });
   }
 
   // A notification was tapped. Only the app's own pages.
@@ -462,7 +518,7 @@
     if (write) writing++;
     else freshen();
     // Refreshing Home also asks how this phone's notifications are going.
-    if (m.name === 'getSiteHomeForRefresh') window.stageNotifications.refresh();
+    if (m.name === 'getSiteHomeForRefresh') { window.stageNotifications.refresh(); window.stageMessages.refresh(); }
     var answer = function (ok, result, error) { post_(page, { type: 'result', id: m.id, ok: ok, result: result, error: error }); };
     var request = null;
     try {
@@ -596,6 +652,7 @@
     // Every time, however short the trip away: a switch may have been changed
     // on the admin page. The pages' own figures can wait a minute.
     window.stageNotifications.again();
+    window.stageMessages.refresh();
     if (Date.now() - hiddenAt < 60000) return;
     VIEWS.forEach(function (v) { if (pages[v]) pages[v].at = 0; });
     page.at = Date.now();
@@ -678,7 +735,12 @@
       had = true;
     });
     navigator.serviceWorker.addEventListener('message', function (event) {
-      if (event.data && event.data.type === 'open') openView(event.data.view);
+      var m = event.data;
+      if (!m || !me) return;
+      if (m.type === 'push') window.stageMessages.refresh();
+      if (m.type !== 'open') return;
+      openView(m.view);
+      window.stageMessages.opened(m.id);
     });
   }
   if (localStorage.getItem(LINKED) === '1') open();

@@ -115,3 +115,77 @@ button, #ubank-link { display: block; width: 100%; box-sizing: border-box; font:
 #menu.wide #unlink-ask strong,#menu.wide #unlink-ask p{grid-column:1/-1}
 #menu.wide #drawer #unlink-yes{margin-top:0}
 @media (prefers-reduced-motion:reduce){#menu.wide #drawer,#menu.wide #drawer section{transform:none}#menu.wide #menu-button,#menu.wide.open #menu-button{transition:none}}
+/* The notification list fills the menu, at the size the menu already has. */
+#drawer .top{position:relative}
+#drawer.news .top{position:sticky;top:0;z-index:1}
+#drawer #menu-bell,#drawer #news-back{position:absolute;top:calc(15px + env(safe-area-inset-top));width:44px;height:44px;min-height:44px;padding:0;justify-content:center;color:#fff}
+#drawer #menu-bell{right:16px;border:1px solid #6A6BB0}
+#menu.wide #drawer #menu-bell{right:72px}
+#drawer #news-back{left:calc(8px + env(safe-area-inset-left))}
+#bell-count{position:absolute;top:-7px;right:-7px;min-width:20px;height:20px;box-sizing:border-box;padding:0 5px;border-radius:10px;background:#FACC15;color:#14163A;font-size:13px;line-height:20px;text-align:center}
+#drawer.news #menu-bell,#drawer:not(.news) #news-back,#drawer:not(.news) #news,#drawer.news>section{display:none}
+#drawer.news #menu-title,#drawer.news .stripe{margin-left:36px}
+#news{margin:12px 10px 0 calc(10px + env(safe-area-inset-left));animation:news-in .2s ease-out}
+@keyframes news-in{from{opacity:0}}
+#news-off,#news-list{background:#fff;border-radius:16px}
+#news-off{padding:14px}
+#news-off:not([hidden])+#news-list{margin-top:12px}
+#news-off:not([hidden])+#news-list.empty,#news-off:not([hidden])+#news-list.empty~#news-foot{display:none}
+#drawer #news-off h3{font-size:17px;line-height:1.3;color:#14163A}
+#drawer #news-off p{margin-top:10px;font-size:14px}
+#drawer #news-off .main{margin-top:14px}
+#news-list{padding:8px 8px 4px}
+#news-list ul{list-style:none;margin:0;padding:0}
+#drawer .news-day{display:block;padding:8px 12px;border-radius:12px;background:#EFF0FE;font-size:15px;line-height:1.4}
+#news-list ul+.news-day{margin-top:4px}
+.news-row{position:relative;overflow:hidden;margin:4px 0;border-radius:12px;touch-action:pan-y}
+.news-row.moving{background:#1D4ED8}
+.news-row.new.moving{background:#14532D}
+.news-under{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 14px;color:#fff;font-size:14px;font-weight:600;line-height:1.2;visibility:hidden}
+.news-under span{width:64px}
+.news-under span:last-child{text-align:right}
+.moving .news-under{visibility:visible;opacity:.75}
+.moving.far .news-under{opacity:1}
+.news-slide{position:relative;display:flex;align-items:center;background:#fff;transition:transform .2s ease-out}
+.new .news-slide{background:#F1F5FF}
+.held .news-slide{transition:none}
+#drawer .news-open{flex:1;min-width:0;width:auto;gap:10px;padding:9px 0 9px 8px;border-radius:0;color:#14163A;font-weight:400}
+.news-icon{flex:none;display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:11px}
+.kind-thursday{background:#DCE7FF;color:#2B2A78}
+.kind-overdue{background:#FDE7E4;color:#B42318}
+.kind-topup{background:#D5F2DF;color:#14532D}
+.kind-stopped{background:#FFF0C9;color:#6F4300}
+.kind-test{background:#F0E0FE;color:#4A2485}
+.news-words{flex:1;min-width:0;display:grid}
+.news-words strong{font-size:15px;line-height:1.35;font-weight:400}
+.new .news-words strong{font-weight:700}
+.news-said{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.news-text{font-size:14px;line-height:1.4;color:#45506A}
+.news-time{font-size:13px;color:#566273;white-space:nowrap}
+.news-date{display:none}
+#drawer .news-flip{flex:none;justify-content:center;width:40px;min-height:44px;padding:0}
+.news-dot{width:12px;height:12px;box-sizing:border-box;border:2px solid #7A839B;border-radius:50%}
+.new .news-dot{border-color:#1D4ED8;background:#1D4ED8}
+.news-empty{padding:24px 14px;text-align:center}
+.news-empty strong{display:block;font-size:17px}
+.news-empty span{font-size:14px;color:#45506A}
+#drawer #news-note:not(:empty){margin-top:10px;text-align:center;color:#B42318}
+#drawer #news-foot{padding:10px 8px 4px;text-align:center}
+#menu .news-open:focus-visible,#menu .news-flip:focus-visible{outline-offset:-3px}
+/* The panel keeps its size, so the menu stays underneath and the list scrolls. */
+#menu.wide #drawer.news{overflow:hidden}
+#menu.wide #drawer.news>section{display:block;visibility:hidden}
+#menu.wide #drawer.news>section[hidden]{display:none}
+#menu.wide #drawer.news>section:nth-of-type(1):has(>.rows:not([hidden]),>.steps:not([hidden])){display:grid}
+#menu.wide #drawer.news>.end{display:flex}
+#menu.wide #news{position:absolute;top:78px;right:0;bottom:0;left:0;margin:0;padding:12px 16px 16px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+/* The day joins the time, so more fit. */
+#menu.wide .news-day{display:none}
+.wide .news-date{display:inline}
+.wide .news-row{margin:0;border-radius:0}
+.wide #news-list ul+.news-day+ul,.wide .news-row+.news-row{border-top:1px solid #E1E5F5}
+.wide .news-words{grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:16px}
+.wide .news-time{grid-area:1/2/3/3}
+#menu.wide .news-flip:hover{background:#DCE7FF}
+#menu.wide #news-on{width:auto;padding:0 24px}
+@media (prefers-reduced-motion:reduce){#news{animation:none}.news-slide{transition:none}}

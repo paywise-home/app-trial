@@ -8,6 +8,7 @@ function pageShim() {
   var menuOpen = false;
   var menuMoved = function () {};
   var showStopped = function () {};
+  var showUnread = function () {};
   function send(m) { parent.postMessage(m, '*'); }
   function runner(ok, fail) {
     return new Proxy({}, { get: function (unused, name) {
@@ -54,6 +55,7 @@ function pageShim() {
       menuMoved();
     } else if (m.type === 'notifications') {
       showStopped(m.stopped === true);
+      showUnread(Number(m.unread) || 0);
     } else if (m.type === 'show') {
       if (typeof window.siteShow === 'function') window.siteShow(String(m.owner || ''));
       window.scrollTo(0, 0);
@@ -178,6 +180,16 @@ function pageShim() {
         send({ type: type, x: at.left, y: at.top });
       };
       button.onclick = function () { tell('menu'); };
+      // How many notifications are unread.
+      var count = document.createElement('span');
+      count.setAttribute('aria-hidden', 'true');
+      button.appendChild(count);
+      showUnread = function (n) {
+        count.textContent = n > 99 ? '99+' : n;
+        count.style.cssText = n > 0 ? 'position:absolute;top:-7px;right:-7px;min-width:20px;height:20px;box-sizing:border-box;padding:0 5px;border-radius:10px;background:#FACC15;color:#14163A;font:600 13px/20px system-ui,sans-serif;text-align:center' : 'display:none';
+        button.setAttribute('aria-label', n > 0 ? 'Menu, ' + n + ' unread notification' + (n === 1 ? '' : 's') : 'Menu');
+      };
+      showUnread(0);
       var follow = function () { if (menuOpen) tell('menuAt'); };
       addEventListener('scroll', follow, { passive: true });
       addEventListener('resize', follow);
